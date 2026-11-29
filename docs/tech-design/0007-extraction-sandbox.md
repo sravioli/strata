@@ -94,6 +94,8 @@ worker (trusted)                          extraction process (sandbox)
 4. The worker reads at most the output limit. It stops the process when a limit is reached.
 5. The worker checks the output (E6) and writes it in a tenant transaction.
 
+For MuPDF, the worker also writes the bytes to a new file in a directory that only the worker can read. The sandbox mounts that file read-only at `/in.pdf`, because `mutool` cannot read a pipe. The worker removes the file after the run. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, each parser read the bytes on standard input only.
+
 The extraction process is a separate binary of Strata, `strata-extract`. It has no code to reach a database, a storage or the network.
 
 ### The sandbox
@@ -103,13 +105,13 @@ This design proposes nsjail as the sandbox tool. It applies each mechanism with 
 | Mechanism | Setting |
 |---|---|
 | Network namespace | A new, empty network namespace. The process has no network interface. |
-| Mount namespace | A read-only file system with only the `strata-extract` binary, the program `pdftotext`, and their libraries. No `/proc` of the host, no home directories, no secrets. |
+| Mount namespace | A read-only file system with only the `strata-extract` binary, the programs of the parsers (`mutool`, and the JRE with PDFBox), and their libraries. For MuPDF, also the file of the run, read-only at `/in.pdf`. No `/proc` of the host, no home directories, no secrets. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, the program `pdftotext`. |
 | User namespace | The process runs as a user with no rights. |
 | PID namespace | The process sees no other process. |
-| Environment | Empty. No variable of the worker passes to the process. |
+| Environment | Empty. No variable of the worker passes to the process. For PDFBox, one fixed variable: `LD_LIBRARY_PATH=/jre/lib:/jre/lib/server`, because the JRE finds its libraries through `/proc`. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)). |
 | Resource limits | Address space, CPU time, open files. No new files (`RLIMIT_FSIZE` is 0). |
-| Control group | Memory, CPU and the count of processes: two at most, `strata-extract` and `pdftotext`. |
-| seccomp | A list of the system calls that a parser needs, and the calls that start `pdftotext`. Each other call stops the process. |
+| Control group | Memory, CPU and the count of processes: two at most, `strata-extract` and the parser program. For PDFBox, 16, because the JVM starts threads. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, `strata-extract` and `pdftotext`. |
+| seccomp | A list of the system calls that a parser needs, and the calls that start the parser program. Each other call stops the process. |
 | Time limit | nsjail stops the process at the wall-clock limit. |
 
 The worker also enforces the wall-clock limit and the output limit itself. Thus a fault in the sandbox configuration does not remove these limits.
@@ -129,7 +131,7 @@ Proposed limits:
 
 | Format | Parser | Notes |
 |---|---|---|
-| PDF | Three parsers: the program `pdftotext` of Poppler (`accurate`), PDFium through the crate `pdfium-render` (`fast`), and the program `mutool` of MuPDF (`robust`). The tenant selects one for each upload. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): MuPDF is new. | See "Parsers for PDF". |
+| PDF | Three parsers: the program `mutool` of MuPDF (`accurate`), PDFium through the crate `pdfium-render` (`fast`), and Apache PDFBox in a JRE (`robust`). The tenant selects one for each upload. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): the benchmark of [#164](https://github.com/sravioli/strata/issues/164) set the names. Before, Poppler was `accurate` and MuPDF was `robust`. | See "Parsers for PDF". |
 | DOCX, PPTX | The crates `zip` and `quick-xml`, with a small reader in `strata-extract` | Only the text and the headings, slides and tables. |
 | XLSX | The crate `calamine` | One block of text for each sheet. |
 | CSV | The crate `csv` | One block of text for each file. |
@@ -142,7 +144,7 @@ A file that needs a password becomes `Failed` with the class `EncryptedFile`. Tw
 
 ### Parsers for PDF
 
-Both are free and open-source software. They differ in these points. The table is from before the benchmark of [#104](https://github.com/sravioli/strata/issues/104). Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): MuPDF is the third parser, and the design of #161 compares the three with the data of #104.
+Both are free and open-source software. They differ in these points. The table is from before the benchmarks of [#104](https://github.com/sravioli/strata/issues/104) and [#164](https://github.com/sravioli/strata/issues/164). Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): the parsers are now MuPDF, PDFium and PDFBox, and Poppler left the worker. The design of #161 compares them with the data of #164.
 
 | Point | PDFium | Poppler |
 |---|---|---|
@@ -154,12 +156,12 @@ Both are free and open-source software. They differ in these points. The table i
 
 The comparison is one third-party test on invoices, with templates. It shows a choice between speed and text quality, and 21 ms for each file is also fast. Thus Strata supports more than one parser. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, two parsers.
 
-- The start of an upload (ADR 0005) has the field `pdf_parser`, with the value `accurate` (Poppler), `fast` (PDFium) or `robust` (MuPDF). Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): `robust` is new, and the design of that issue gives the details. If the tenant does not send the field, the value is `accurate`. Strata ignores the field for formats that are not PDF.
+- The start of an upload (ADR 0005) has the field `pdf_parser`, with the value `accurate` (MuPDF), `fast` (PDFium) or `robust` (PDFBox). Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, `accurate` (Poppler) and `fast` (PDFium). The design of that issue gives the details. If the tenant does not send the field, the value is `accurate`. Strata ignores the field for formats that are not PDF.
 - The revision holds the value. The worker reads it when it starts the extraction, and gives the selected parser to the extraction process.
 - A new extraction of an old revision with a different parser is not in v1 ([#77](https://github.com/sravioli/strata/issues/77)). The tenant uploads a new revision.
 - All parsers run in the same sandbox, with the same limits. The sandbox (E1 to E3) does not change with the parser. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, "both parsers".
-- `strata-extract` links PDFium. For Poppler, `strata-extract` starts the program `pdftotext` in the same sandbox, reads its text, and writes the output format. `strata-extract` does not link Poppler. For MuPDF, `strata-extract` starts the program `mutool` in the same way. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): MuPDF is new.
-- Strata is GPL-2.0-or-later ([#50](https://github.com/sravioli/strata/pull/50)), and the `COPYING` file of Poppler is the text of the GPL version 2. Before the first release, the worker image must hold the licence text of Poppler and an offer of its source. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): before, the owner had to check the effect of the GPL. The licence of Strata answers that question.
+- `strata-extract` links PDFium. For MuPDF, `strata-extract` starts the program `mutool` in the same sandbox, reads its text, and writes the output format. For PDFBox, `strata-extract` starts the JRE with fixed JVM flags in the same way. `strata-extract` links neither one. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, `strata-extract` started the program `pdftotext` of Poppler.
+- Strata is GPL-2.0-or-later ([#50](https://github.com/sravioli/strata/pull/50)). Before the first release, the worker image must hold the licence text of each parser and of the JRE. It must also hold an offer of the source where a licence asks for one. The design of #161 gives the rules for MuPDF (AGPL-3.0) and PDFBox (Apache-2.0). Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): before, the owner had to check the effect of the GPL. The licence of Strata answers that question. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, the licence text of Poppler.
 
 A benchmark measures the parsers. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): the benchmark of #104 measured the three parsers. The owner uses the result to check the default. The benchmark has these points:
 
@@ -211,7 +213,7 @@ N/A. The sandbox and the parsers are outside the proved core: they are native co
 
 ### Infrastructure
 
-- The worker image holds `strata-extract`, PDFium, the program `pdftotext` of Poppler, and nsjail.
+- The worker image holds `strata-extract`, PDFium, the program `mutool` of MuPDF, a JRE with PDFBox, and nsjail. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, the program `pdftotext` of Poppler.
 - The sandbox needs user namespaces. In a container, the platform must permit them, or the worker must run with the rights that nsjail needs. M3 decides the platform. See "Unresolved questions".
 - Metrics: extractions for each format and each result class.
 - Metrics: the time and the peak memory of each extraction, and the count of processes that a limit stopped.
@@ -253,7 +255,7 @@ L0: unit tests cover the reader of each format, the check of the output, and the
 | TC-7-08 | L1 | Given a scanned PDF with no text. When the worker extracts it. Then the revision is not `Failed`, and it holds the class `NoText`. | sravioli, 2026-11-19 | pending |
 | TC-7-09 | L1 | Given one PDF, DOCX, PPTX, XLSX and CSV file with known text. When the worker extracts each one. Then the output holds that text. | sravioli, 2026-11-19 | pending |
 | TC-7-10 | L1 | Given a worker that stops while an extraction runs. When the lease expires. Then a different worker claims the job and extracts the file. The first extraction process stops at its time limit at the latest, and nothing writes its output. | sravioli, 2026-11-19 | pending |
-| TC-7-11 | L1 | Given two uploads of the same PDF, one with `pdf_parser` set to `fast` and one with no `pdf_parser`. When the worker extracts each one. Then PDFium extracts the first one, Poppler extracts the second one, and each revision holds its value of `pdf_parser`. | sravioli, 2026-11-19 | pending |
+| TC-7-11 | L1 | Given two uploads of the same PDF, one with `pdf_parser` set to `fast` and one with no `pdf_parser`. When the worker extracts each one. Then PDFium extracts the first one, MuPDF extracts the second one, and each revision holds its value of `pdf_parser`. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, Poppler extracted the second one. | sravioli, 2026-11-19 | pending |
 | TC-7-12 | L1 | Given a file that makes the parser crash at each run. When the worker extracts it the first time. Then the revision gets the retry mark and stays `processing`, and the job retries. When the worker extracts it the second time. Then the revision is `Failed` with `ExtractionCrash`, and the job is `Done`. | sravioli, 2026-11-21 | pending |
 | TC-7-13 | L1 | Given an extraction process that ends with output that fails the check at each run. When the worker extracts the file the first time. Then the revision gets the retry mark and stays `processing`, and the job retries. When the worker extracts it the second time. Then the revision is `Failed` with `InvalidOutput`, and the job is `Done`. | sravioli, 2026-11-21 | pending |
 | TC-7-14 | L1 | Given a file that makes the parser crash at each run, and a worker that stops during the first run. When the lease expires and a second worker extracts the file. Then the revision gets the retry mark, and the job retries. When a worker extracts the file again. Then the revision is `Failed` with `ExtractionCrash`. | sravioli, 2026-11-21 | pending |
@@ -264,7 +266,7 @@ The owner answered these questions on 2026-11-19:
 
 1. OCR of scanned PDFs is not in v1. A later version must add it ([#72](https://github.com/sravioli/strata/issues/72)). A scanned PDF gets the class `NoText`, so that the OCR step can find it.
 2. The sandbox tool is nsjail.
-3. Strata supports both PDFium and Poppler. The owner decided this on 2026-11-19, because each has an advantage. See "Parsers for PDF".
+3. Strata supports both PDFium and Poppler. The owner decided this on 2026-11-19, because each has an advantage. See "Parsers for PDF". Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): Poppler left the worker. The parsers are MuPDF, PDFium and PDFBox.
 4. The limits in the table stay. They are 1 GB of memory, 60 seconds of CPU and 120 seconds in total. Also 50 MB of output, and 500 MB for an expanded archive.
 5. Legacy formats (DOC, PPT, XLS) are not in v1 ([#76](https://github.com/sravioli/strata/issues/76)).
 
@@ -273,7 +275,7 @@ The owner also decided on 2026-11-19 that the tenant selects the parser for each
 Implementation resolves these points:
 
 - The benchmark of PDFium and Poppler, to check the default.
-- The licence text and the source offer of Poppler in the worker image.
+- The licence texts and the source offers of the parsers and of the JRE in the worker image.
 - A check of the licences of PDFium, `pdfium-render`, `calamine`, `zip`, `quick-xml` and `csv`.
 - A check that nsjail runs inside the container of the worker on the development system and in CI.
 - The list of system calls for seccomp.
