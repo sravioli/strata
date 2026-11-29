@@ -131,7 +131,8 @@ For the owner:
 
 - The names of the values and the default. The owner decided on 2026-11-29: the rerun of the benchmark ([#164](https://github.com/sravioli/strata/issues/164)) decides them, with the rules of that issue. The default rule uses X = 2 percentage points. The data of #104 does not support the name `accurate`, but it is too small to decide. This design stays a draft until #164 is done.
 - Is it right that `clean` removes the soft hyphen, and joins a word at the end of a line? The benchmark found no soft hyphen in the output of Poppler, so the effect on real files is not known. If the owner prefers to keep the soft hyphen, search misses a word that has one.
-- Will Strata ship the worker image to other parties, for example as a public image or to customers who host it? If not, the obligations of the licences for distribution do not apply. The rules above stay in each case.
+- Will Strata ship the worker image to other parties, for example as a public image or to customers who host it? The owner does not know yet. The design of [#43](https://github.com/sravioli/strata/issues/43) answers it. If the image is not shipped, the obligations of the licences for distribution do not apply. The rules above stay in each case.
+- The rerun of #164 also measures pdf_oxide, Apache PDFBox, pdf.js and xpdf. If one of them is better, it can take a value later with no change to the API, after a new decision of the owner.
 
 For the implementation:
 
