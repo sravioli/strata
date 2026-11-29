@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # init and analyze must run the same version, so they come in one pull request.
+    groups:
+      codeql-action:
+        patterns: ["github/codeql-action/*"]
     # Wait a week before a new release is proposed, so a bad release can be pulled first.
     cooldown:
       default-days: 7
