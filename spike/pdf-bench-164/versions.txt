@@ -1,0 +1,15 @@
+# Versions of the rerun (#164)
+
+| Engine or tool | Version | Source | sha256 of the download |
+|---|---|---|---|
+| nsjail | 3.6 (f78475530b46d0186111a9096b30725f816b55fe) | .tools/bin/nsjail of the repo | built by scripts/install-nsjail.sh |
+| Poppler pdftotext | 26.11.0 | the system package (Arch) | - |
+| PDFium | chromium/8179 | bblanchon/pdfium-binaries, pdfium-linux-x64.tgz | b4766a6bf2856efbcc6c3cc7d6ae9022bdc6bb36ddc1acdd92d1f1873f773f4b |
+| pdfium-render | 0.9.6 | crates.io, Cargo.lock | - |
+| MuPDF mutool | 1.28.7 | mupdf-1.28.7-source.tar.gz, built here | 4052527c5064dc15033f8c2d842665afd409be520c9f52945ef703e5dec9d3ea |
+| pdf_oxide | 0.3.78 | crates.io, Cargo.lock | - |
+| Apache PDFBox | 3.0.8 | pdfbox-app-3.0.8.jar (sha512 of Apache checked) | f6b3a80c39747ff0ef5d06708bc03882152403de58dbef4a1fbffbee568eceb1 |
+| Temurin JRE | 21.0.13.1+2 | Adoptium (sha256 of Adoptium checked) | 18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0 |
+| pdfjs-dist | 6.5.438 | npm, install scripts off | - |
+| Node.js | v26.13.1 | the system package (Arch) | - |
+| xpdf pdftotext | 4.06 | xpdf-4.06.tar.gz, built here | 1c38f527c46caee0f712386d42a885b96a31ed9ce11904e872559859894d137e |

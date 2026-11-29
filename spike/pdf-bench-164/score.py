@@ -70,7 +70,7 @@ def quality(row, truth, out):
     return sim(truth, out) if row.get("ordered", True) else f1(truth, out)
 
 
-def aggregate(rows, measure, dims, minimum=20):
+def aggregate(rows, measure, dims, minimum=100):
     """rows: dicts with the dimension values and `measure`. Returns (score, per-value table, skipped)."""
     per_dim, table, skipped = [], {}, []
     for d in dims:
@@ -114,7 +114,7 @@ def _selftest():
     assert failed("notext", "ok", "x" * 21) and not failed("notext", "exit", "")
     assert not failed("damaged", "exit", "") and failed("damaged", "timeout", "")
     rows = [{"layout": "a", "script": "x", "q": 1.0}] * 20 + [{"layout": "b", "script": "x", "q": 0.0}] * 40
-    score, table, skipped = aggregate(rows, "q", ["layout", "script"])
+    score, table, skipped = aggregate(rows, "q", ["layout", "script"], minimum=20)
     assert table[("layout", "a")] == (1.0, 20) and abs(score - (0.5 + 1 / 3) / 2) < 1e-9 and not skipped
     est, lo, hi = paired_diff_ci([1] * 10 + [0] * 90, [0] * 100)
     assert est == 0.1 and lo < 0.1 < hi

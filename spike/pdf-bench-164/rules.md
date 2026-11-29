@@ -2,7 +2,7 @@
 
 These rules are fixed before the run collects data. `score.py` applies them. The owner can change them until the results are computed. After that they do not change.
 
-The owner decided X = 2 percentage points. The rest is the proposal of #164, written out in full.
+The owner decided X = 2 percentage points. The owner accepted these rules on 2026-11-29, after phase 1 and before the run of phase 2. On the same day the owner accepted a minimum of 100 files for each value and about 4,000 files in total, from the measures of phase 1.
 
 ## Engines
 
@@ -74,7 +74,7 @@ Each file has one value in each dimension of `manifest.jsonl`. For a measure:
 2. The mean over the values of that dimension.
 3. The mean over the dimensions.
 
-A value with fewer than 20 files is not used, and the report names it. Weights are equal. The report gives each value, so the owner can weight again later.
+A value with fewer than 100 files is not used, and the report names it. Phase 1 measured a standard deviation of the paired difference of `quality` of 0.03 to 0.27. With 100 files, the 95 % interval of the mean of one value is about ±0.03 for the pairs with the largest spread. Weights are equal. The report gives each value, so the owner can weight again later.
 
 The failure rate is the plain share of failed runs over all files, not aggregated by dimension. Its 95 % confidence interval for a paired difference between two engines comes from a paired bootstrap with 10,000 samples over files.
 
