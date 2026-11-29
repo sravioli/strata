@@ -19,7 +19,7 @@ Non-goals:
 
 ## Background and references
 
-Owner decision on 2026-11-27: Poppler stays the default. The owner decided on 2026-11-29: Strata supports all three parsers, the user selects one with a setting, and the setting does not name the engine. On 2026-11-29 the owner also chose the value `robust` and the scope "each upload". The names and the default can change after [#164](https://github.com/sravioli/strata/issues/164).
+Owner decision on 2026-11-27: Poppler stays the default. The owner decided on 2026-11-29: Strata supports all three parsers, the user selects one with a setting, and the setting does not name the engine. On 2026-11-29 the owner also chose the value `robust` and the scope "each upload". The names and the default can change after [#164](https://github.com/sravioli/strata/issues/164). On 2026-11-29 the owner also accepted the rules for the licence of MuPDF (see "Proposed design").
 
 The findings of #104 are in [the comment on #104](https://github.com/sravioli/strata/issues/104#issuecomment-7238968765). The branch `spike/104-pdf-extractor-bench` holds the benchmark. It is not merged. Real-PDF scores in it are agreement between the tools, not accuracy. Podman limits stood in for nsjail. The corpus has no OCR, encrypted or hostile file.
 
@@ -55,7 +55,9 @@ The field `pdf_parser` has three values:
 
 The benchmark ran PDFium through Python, and its wall time includes about 35 ms of start-up. A Rust helper has no such cost, so the time in the process is the fair figure.
 
-The scope does not change. The start of an upload (ADR 0005) has the optional field `pdf_parser`. The revision holds the value. The worker reads it and gives it to the extraction process. Strata ignores the field for formats that are not PDF. A value that is not one of the three gets a `400` response. Until the release of the helper for PDFium ([#103](https://github.com/sravioli/strata/issues/103)), the API also answers `fast` with `400`. Thus no revision gets a parser that the worker does not have.
+The scope does not change. The start of an upload (ADR 0005) has the optional field `pdf_parser`. The revision holds the value. The worker reads it and gives it to the extraction process. Strata ignores the field for formats that are not PDF. A value that is not one of the three gets a `400` response.
+
+The variable `STRATA_PDF_PARSERS` of the API and of the worker lists the values that a deployment enables, separated by commas. Its default is `accurate`. The API answers `400` to a value that is not in the list. The worker does not start a parser that is not in the list. Thus no revision gets a parser that the worker image does not have. This applies to `fast` until the release of the helper for PDFium ([#103](https://github.com/sravioli/strata/issues/103)). It also applies to an image with no MuPDF (see the licence rules below).
 
 `strata-extract` gets one function, `clean`, that all three parsers use. `strata-extract` first divides the text into pages at the form feed, as it does now. Then `clean` runs on the text of each page, before `strata-extract` writes the block. It replaces the removal of NUL in the code now. It does these steps:
 
@@ -68,7 +70,14 @@ The scope does not change. The start of an upload (ADR 0005) has the optional fi
 
 The sandbox does not change. The three parsers run under E1 to E3 of 0007. The worker image gets the program `mutool` (the package `mupdf-tools`) and the licence text and source offer of MuPDF.
 
-MuPDF is AGPL-3.0. Strata starts `mutool` as a separate program and does not link it. The worker image holds its licence text and an offer of its source, in the same way as for Poppler ([#105](https://github.com/sravioli/strata/issues/105)). Strata runs no modified MuPDF. Section 13 of the AGPL-3.0 adds an obligation for a modified version that users reach over a network. It does not apply to an unmodified program. This is the position of this design, not legal advice. The owner decides if it is sufficient. If Strata changes MuPDF later, the owner decides again.
+MuPDF is AGPL-3.0. Section 13 of the AGPL-3.0 adds an obligation for a modified version that users reach over a network. It does not apply to an unmodified program. A program that only starts `mutool` and reads its output is a separate program, so the AGPL does not apply to the code of Strata. The owner accepted these rules on 2026-11-29:
+
+1. Strata starts `mutool` as a separate program. No crate of Strata links MuPDF. A check in CI fails if `Cargo.lock` holds a crate that links MuPDF.
+2. Strata uses the package `mupdf-tools` of the distribution of the image, with no change and at a pinned version.
+3. The worker image holds the licence text of MuPDF and an offer of its source, in the same way as for Poppler ([#105](https://github.com/sravioli/strata/issues/105)).
+4. MuPDF is optional in the build of the worker image. An image with no MuPDF does not list `robust` in `STRATA_PDF_PARSERS`. Thus a customer who does not accept AGPL software can use an image with no MuPDF.
+
+If Strata must change MuPDF, for example for a security fix, or must link it, the owner decides again first. A change makes section 13 apply to MuPDF. A link makes the AGPL-3.0 apply to the code of Strata. This is the position of this design, not legal advice.
 
 ## Alternatives considered
 
@@ -86,7 +95,7 @@ N/A. The design has no theorem. L0 tests cover `clean` (pure function). L1 tests
 
 ### Infrastructure
 
-The worker image gets `mutool` and the licence text of MuPDF. The image is larger. No new service, queue or secret. Rollout: the new value is accepted when the worker image has `mutool`. A rollback of the worker image while revisions with `robust` exist makes the extraction of them fail. The rollout order is therefore the worker image first, then the API. The same order applies to `fast` when the helper for PDFium is released. Metrics: the extraction time and the failure class, labelled with the value of `pdf_parser` (the value does not name a tenant).
+The worker image gets `mutool` and the licence text of MuPDF. The image is larger. No new service, queue or secret. Rollout: a deployment adds `robust` to `STRATA_PDF_PARSERS` when the worker image has `mutool`. A rollback of the worker image while revisions with `robust` exist makes the extraction of them fail. The rollout order is therefore the worker image first, then the API. The same order applies to `fast` when the helper for PDFium is released. Metrics: the extraction time and the failure class, labelled with the value of `pdf_parser` (the value does not name a tenant).
 
 ### Security and tenant isolation
 
@@ -109,7 +118,8 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 | TC-161-01 | L1 | Given three uploads of the same PDF, with `pdf_parser` set to `accurate`, `fast` and `robust`. When the worker extracts each one. Then Poppler, PDFium and MuPDF extract them in this order, and each revision holds its value. | | pending |
 | TC-161-06 | L1 | Given an upload of a PDF with no `pdf_parser`. When the worker extracts it. Then Poppler extracts it, and the revision holds `accurate`. | | pending |
 | TC-161-07 | L1 | Given an upload of a DOCX file with `pdf_parser` set to `robust`. When the worker extracts it. Then the DOCX parser extracts it, and the API did not answer `400`. | | pending |
-| TC-161-08 | L1 | Given a release with no helper for PDFium. When a client starts an upload with `pdf_parser` set to `fast`. Then the API answers `400` and creates no revision. | | pending |
+| TC-161-08 | L1 | Given `STRATA_PDF_PARSERS` set to `accurate`. When a client starts an upload with `pdf_parser` set to `robust` or `fast`. Then the API answers `400` and creates no revision. | | pending |
+| TC-161-09 | L0 | Given a `Cargo.lock` with a crate that links MuPDF. When the CI check runs. Then the check fails. | | pending |
 | TC-161-02 | L1 | Given an upload with `pdf_parser` set to `mupdf`. When the client starts it. Then the API answers `400` and creates no revision. | | pending |
 | TC-161-03 | L1 | Given a PDF with a bidi mark, a stray control character and a soft hyphen in the text of each parser. When the worker extracts it with each value. Then the text parts hold none of the three. | | pending |
 | TC-161-04 | L2 | Given a PDF uploaded with `robust`. When the worker is done and the client searches for a word of the file. Then the search finds the file. | | pending |
@@ -121,7 +131,7 @@ For the owner:
 
 - The names of the values and the default. The owner decided on 2026-11-29: the rerun of the benchmark ([#164](https://github.com/sravioli/strata/issues/164)) decides them, with the rules of that issue. The default rule uses X = 2 percentage points. The data of #104 does not support the name `accurate`, but it is too small to decide. This design stays a draft until #164 is done.
 - Is it right that `clean` removes the soft hyphen, and joins a word at the end of a line? The benchmark found no soft hyphen in the output of Poppler, so the effect on real files is not known. If the owner prefers to keep the soft hyphen, search misses a word that has one.
-- Does the owner accept this position on the AGPL of MuPDF? It is a separate program with no changes, and the image holds the licence text and a source offer.
+- Will Strata ship the worker image to other parties, for example as a public image or to customers who host it? If not, the obligations of the licences for distribution do not apply. The rules above stay in each case.
 
 For the implementation:
 
