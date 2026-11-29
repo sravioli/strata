@@ -1,7 +1,7 @@
 - Issue: #161
-- Status: draft
+- Status: accepted
 - Start date: 2026-11-29
-- Decided by: (owner's name and date, filled in on the decision)
+- Decided by: sravioli, 2026-11-29
 
 # Configuration of the PDF parser
 
@@ -178,13 +178,7 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 
 ## Unresolved questions
 
-To decide before the design is accepted:
-
-- Is it right that `clean` removes the soft hyphen, and joins a word at the end of a line? The benchmark of #104 found no soft hyphen in the output of Poppler, so the effect on real files is not known. If `clean` keeps the soft hyphen, search misses a word that has one.
-- Will Strata ship the worker image to other parties, for example as a public image or to customers who host it? This is not known yet. The design of [#43](https://github.com/sravioli/strata/issues/43) answers it. If the image is not shipped, the obligations of the licences for distribution do not apply. The rules above stay in each case.
-
-For the implementation:
-
+- Will Strata ship the worker image to other parties, for example as a public image or to customers who host it? The design of [#43](https://github.com/sravioli/strata/issues/43) answers it. If the image is not shipped, the obligations of the licences for distribution do not apply. The rules above stay in each case.
 - The release of the Rust helper for PDFium depends on [#103](https://github.com/sravioli/strata/issues/103). The change for `fast` can ship after the change for `accurate` and `robust`.
 - The fallback when a parser fails is [#162](https://github.com/sravioli/strata/issues/162).
 - The pinned versions of `mupdf-tools`, the JRE and PDFBox. The benchmark used MuPDF built from source, Temurin JRE 21.0.13.1+2 and PDFBox 3.0.8 (`spike/pdf-bench-164/versions.txt`).
