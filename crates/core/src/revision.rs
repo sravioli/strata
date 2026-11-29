@@ -12,7 +12,8 @@ pub enum RevisionState {
     Superseded,
 }
 
-/// The class of a `Failed` revision: `FileTooLarge` of 0006, or a class of 0007.
+/// The class of a `Failed` revision: `FileTooLarge` of 0006, a class of 0007, or
+/// `ParserNotEnabled` of 0161 (the worker does not enable the `pdf_parser` of the revision).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureClass {
     FileTooLarge,
@@ -25,6 +26,7 @@ pub enum FailureClass {
     EncryptedFile,
     MalformedFile,
     InvalidOutput,
+    ParserNotEnabled,
 }
 
 /// The fields of a revision row that the state function reads and writes.
@@ -118,7 +120,7 @@ mod tests {
     use RevisionState::*;
 
     const STATES: [RevisionState; 5] = [AwaitingUpload, Uploaded, Ready, Failed, Superseded];
-    const CLASSES: [FailureClass; 10] = [
+    const CLASSES: [FailureClass; 11] = [
         FileTooLarge,
         ExtractionTimeout,
         ExtractionMemory,
@@ -129,6 +131,7 @@ mod tests {
         EncryptedFile,
         MalformedFile,
         InvalidOutput,
+        ParserNotEnabled,
     ];
 
     fn events() -> Vec<Event> {
@@ -201,8 +204,16 @@ mod tests {
                 }
             }
         }
-        // 2 finish rows, 2 extracted, 10 classes and 3 superseded, each with and without the mark.
-        assert_eq!(named, 2 * (2 + 2 + 10 + 3));
+        // 2 finish rows, 2 extracted, 11 classes and 3 superseded, each with and without the mark.
+        assert_eq!(named, 2 * (2 + 2 + 11 + 3));
+    }
+
+    #[test]
+    fn a_parser_that_is_not_enabled_fails_with_no_retry() {
+        let r = revision_step(rev(Uploaded, false), Event::ExtractFailed(ParserNotEnabled));
+        assert_eq!(r.state, Failed);
+        assert_eq!(r.error_class, Some(ParserNotEnabled));
+        assert!(!r.retry_mark);
     }
 
     #[test]

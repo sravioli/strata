@@ -14,7 +14,7 @@ inductive RevisionState where
   | superseded
   deriving DecidableEq
 
-/-- `FileTooLarge` of 0006, or a class of 0007. -/
+/-- `FileTooLarge` of 0006, a class of 0007, or `ParserNotEnabled` of 0161. -/
 inductive FailureClass where
   | fileTooLarge
   | extractionTimeout
@@ -26,6 +26,7 @@ inductive FailureClass where
   | encryptedFile
   | malformedFile
   | invalidOutput
+  | parserNotEnabled
   deriving DecidableEq
 
 structure Revision where

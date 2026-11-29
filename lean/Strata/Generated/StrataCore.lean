@@ -334,7 +334,7 @@ inductive revision.RevisionState where
 | Superseded : revision.RevisionState
 
 /-- [strata_core::revision::FailureClass]
-    Source: 'crates/core/src/revision.rs', lines 17:0-28:1
+    Source: 'crates/core/src/revision.rs', lines 18:0-30:1
     Visibility: public -/
 @[discriminant isize]
 inductive revision.FailureClass where
@@ -348,9 +348,10 @@ inductive revision.FailureClass where
 | EncryptedFile : revision.FailureClass
 | MalformedFile : revision.FailureClass
 | InvalidOutput : revision.FailureClass
+| ParserNotEnabled : revision.FailureClass
 
 /-- [strata_core::revision::Revision]
-    Source: 'crates/core/src/revision.rs', lines 32:0-40:1
+    Source: 'crates/core/src/revision.rs', lines 34:0-42:1
     Visibility: public -/
 structure revision.Revision where
   state : revision.RevisionState
@@ -359,7 +360,7 @@ structure revision.Revision where
   no_text : Bool
 
 /-- [strata_core::revision::Event]
-    Source: 'crates/core/src/revision.rs', lines 43:0-53:1
+    Source: 'crates/core/src/revision.rs', lines 45:0-55:1
     Visibility: public -/
 @[discriminant isize]
 inductive revision.Event where
@@ -370,7 +371,7 @@ inductive revision.Event where
 | NewerReady : revision.Event
 
 /-- [strata_core::revision::revision_step]:
-    Source: 'crates/core/src/revision.rs', lines 58:0-107:1
+    Source: 'crates/core/src/revision.rs', lines 60:0-109:1
     Visibility: public -/
 def revision.revision_step
   (r : revision.Revision) (e : revision.Event) : Result revision.Revision := do
@@ -489,6 +490,14 @@ def revision.revision_step
                 error_class := (some revision.FailureClass.InvalidOutput)
             }
         else ok { r with retry_mark := true }
+      | revision.FailureClass.ParserNotEnabled =>
+        ok
+          {
+            r
+              with
+              state := revision.RevisionState.Failed,
+              error_class := (some revision.FailureClass.ParserNotEnabled)
+          }
     | revision.Event.NewerReady =>
       ok { r with state := revision.RevisionState.Superseded }
   | revision.RevisionState.Ready =>
@@ -515,7 +524,7 @@ def revision.revision_step
     | revision.Event.NewerReady => ok r
 
 /-- [strata_core::revision::may_extract]:
-    Source: 'crates/core/src/revision.rs', lines 110:0-112:1
+    Source: 'crates/core/src/revision.rs', lines 112:0-114:1
     Visibility: public -/
 def revision.may_extract (r : revision.Revision) : Result Bool := do
   match r.state with

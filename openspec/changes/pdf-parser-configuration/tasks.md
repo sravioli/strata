@@ -25,7 +25,7 @@ Each group ends with `make` and `make l1` green. Poppler stays until group 6 rep
 
 ## 4. The class ParserNotEnabled
 
-- [ ] 4.1 Add `ParserNotEnabled` to `FailureClass` in `crates/core/src/revision.rs`. It does not retry. Add L0 tests of `revision_step` with `ExtractFailed(ParserNotEnabled)`. Run `make verify` to regenerate `lean/Strata/Generated/StrataCore.lean`. Add `parserNotEnabled` to `FailureClass` in `lean/Strata/Model/Revision.lean`, with no retry, and to `absClass` in `lean/Strata/Proofs/Revision.lean`. The theorem statements do not change. If a proof needs a new lemma, tell the owner in plain English. Verify: `make verify` passes with no `sorry`, and `cargo test -p core` passes.
+- [x] 4.1 Add `ParserNotEnabled` to `FailureClass` in `crates/core/src/revision.rs`. It does not retry. Add L0 tests of `revision_step` with `ExtractFailed(ParserNotEnabled)`. Run `make verify` to regenerate `lean/Strata/Generated/StrataCore.lean`. Add `parserNotEnabled` to `FailureClass` in `lean/Strata/Model/Revision.lean`, with no retry, and to `absClass` in `lean/Strata/Proofs/Revision.lean`. The theorem statements do not change. If a proof needs a new lemma, tell the owner in plain English. Verify: `make verify` passes with no `sorry`, and `cargo test -p core` passes.
 
 ## 5. Schema and API
 
