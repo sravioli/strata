@@ -129,7 +129,7 @@ Proposed limits:
 
 | Format | Parser | Notes |
 |---|---|---|
-| PDF | Three parsers: the program `pdftotext` of Poppler (`accurate`), PDFium through the crate `pdfium-render` (`fast`), and the program `mutool` of MuPDF (`robust`). The tenant selects one for each upload. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): MuPDF is new. | See "Two parsers for PDF". |
+| PDF | Three parsers: the program `pdftotext` of Poppler (`accurate`), PDFium through the crate `pdfium-render` (`fast`), and the program `mutool` of MuPDF (`robust`). The tenant selects one for each upload. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): MuPDF is new. | See "Parsers for PDF". |
 | DOCX, PPTX | The crates `zip` and `quick-xml`, with a small reader in `strata-extract` | Only the text and the headings, slides and tables. |
 | XLSX | The crate `calamine` | One block of text for each sheet. |
 | CSV | The crate `csv` | One block of text for each file. |
@@ -140,9 +140,9 @@ Legacy formats (DOC, PPT, XLS) are not in v1 ([#76](https://github.com/sravioli/
 
 A file that needs a password becomes `Failed` with the class `EncryptedFile`. Two kinds of file need a password: a PDF with a user password, and an Office file with a password. An Office file with a password is a Compound File Binary container with the stream `EncryptedPackage`. `strata-extract` finds that stream, and gives `UnsupportedFormat` to each other container of that type. A PDF with only an owner password opens with no password, and the extraction continues. Strata does not decrypt files in v1 ([#98](https://github.com/sravioli/strata/issues/98)). Amended on 2026-11-21 ([#48](https://github.com/sravioli/strata/issues/48)): before, no class existed for an encrypted file.
 
-### Two parsers for PDF
+### Parsers for PDF
 
-Both are free and open-source software. They differ in these points:
+Both are free and open-source software. They differ in these points. The table is from before the benchmark of [#104](https://github.com/sravioli/strata/issues/104). Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): MuPDF is the third parser, and the design of #161 compares the three with the data of #104.
 
 | Point | PDFium | Poppler |
 |---|---|---|
@@ -152,16 +152,16 @@ Both are free and open-source software. They differ in these points:
 | Text quality | Lower in that comparison on invoices with a layout: the right result for 73 of 170 files. | Higher in that comparison: the right result for 146 of 170 files. |
 | Origin | The PDF engine of Chromium. Google runs fuzz tests on it. | The PDF library of many Linux desktops. Based on the code of xpdf. |
 
-The comparison is one third-party test on invoices, with templates. It shows a choice between speed and text quality, and 21 ms for each file is also fast. Thus Strata supports both parsers:
+The comparison is one third-party test on invoices, with templates. It shows a choice between speed and text quality, and 21 ms for each file is also fast. Thus Strata supports more than one parser. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, two parsers.
 
 - The start of an upload (ADR 0005) has the field `pdf_parser`, with the value `accurate` (Poppler), `fast` (PDFium) or `robust` (MuPDF). Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): `robust` is new, and the design of that issue gives the details. If the tenant does not send the field, the value is `accurate`. Strata ignores the field for formats that are not PDF.
 - The revision holds the value. The worker reads it when it starts the extraction, and gives the selected parser to the extraction process.
 - A new extraction of an old revision with a different parser is not in v1 ([#77](https://github.com/sravioli/strata/issues/77)). The tenant uploads a new revision.
-- Both parsers run in the same sandbox, with the same limits. The sandbox (E1 to E3) does not change with the parser.
-- `strata-extract` links PDFium. For Poppler, `strata-extract` starts the program `pdftotext` in the same sandbox, reads its text, and writes the output format. `strata-extract` does not link Poppler.
+- All parsers run in the same sandbox, with the same limits. The sandbox (E1 to E3) does not change with the parser. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, "both parsers".
+- `strata-extract` links PDFium. For Poppler, `strata-extract` starts the program `pdftotext` in the same sandbox, reads its text, and writes the output format. `strata-extract` does not link Poppler. For MuPDF, `strata-extract` starts the program `mutool` in the same way. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): MuPDF is new.
 - Strata is GPL-2.0-or-later ([#50](https://github.com/sravioli/strata/pull/50)), and the `COPYING` file of Poppler is the text of the GPL version 2. Before the first release, the worker image must hold the licence text of Poppler and an offer of its source. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): before, the owner had to check the effect of the GPL. The licence of Strata answers that question.
 
-A benchmark in the implementation measures both parsers, and the owner uses the result to check the default:
+A benchmark measures the parsers. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): the benchmark of #104 measured the three parsers. The owner uses the result to check the default. The benchmark has these points:
 
 - Corpus: PDF files of the types that the products of Strata hold, for example reports, slides and invoices, with a known text for each file.
 - Measurements: the similarity of the text to the known text, the time for each page, and the peak memory. Also the count of crashes and limits reached.
@@ -201,7 +201,7 @@ A PDF with no text, for example a scan, gives an empty list of blocks. The revis
 
 **Apache Tika as a separate service.** Tika reads more than a thousand formats, and its licence is Apache 2.0. But it is a Java service with network access, it needs its own sandbox, and it is much larger than five formats need.
 
-**One parser for PDF.** One parser is less code and one less dependency. But PDFium is faster and Poppler gives better text, and different products need different results. Thus the tenant selects for each upload. See "Two parsers for PDF".
+**One parser for PDF.** One parser is less code and one less dependency. But no parser is best on each file, and different products need different results. Thus the tenant selects for each upload. See "Parsers for PDF". Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, this said that PDFium is faster and Poppler gives better text. The benchmark of #104 does not show that.
 
 ## Proof obligations
 
@@ -264,7 +264,7 @@ The owner answered these questions on 2026-11-19:
 
 1. OCR of scanned PDFs is not in v1. A later version must add it ([#72](https://github.com/sravioli/strata/issues/72)). A scanned PDF gets the class `NoText`, so that the OCR step can find it.
 2. The sandbox tool is nsjail.
-3. Strata supports both PDFium and Poppler. The owner decided this on 2026-11-19, because each has an advantage. See "Two parsers for PDF".
+3. Strata supports both PDFium and Poppler. The owner decided this on 2026-11-19, because each has an advantage. See "Parsers for PDF".
 4. The limits in the table stay. They are 1 GB of memory, 60 seconds of CPU and 120 seconds in total. Also 50 MB of output, and 500 MB for an expanded archive.
 5. Legacy formats (DOC, PPT, XLS) are not in v1 ([#76](https://github.com/sravioli/strata/issues/76)).
 

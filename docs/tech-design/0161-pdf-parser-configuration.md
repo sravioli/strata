@@ -31,14 +31,16 @@ The findings of #104 are in [the comment on #104](https://github.com/sravioli/st
 | Text similarity, known text | 0.934 | 0.953 | 0.964 |
 | Text kept from damaged files (median) | 0.17 | 0.0 | 0.996 |
 
-Poppler writes 10,062 bidi control characters in the real PDFs. PDFium writes stray control characters (322 replaced in the benchmark). MuPDF writes neither.
+Poppler writes 10,062 bidi control characters in the real PDFs. PDFium writes stray control characters inside the text of a page (322 in the benchmark, which replaced each one with a space). MuPDF writes neither. No soft hyphen (U+00AD) is in the output of Poppler for the files of the corpus. The benchmark did not count soft hyphens for PDFium and MuPDF.
+
+The data does not show that Poppler gives the best text. Its similarity to the known text is the lowest of the three. By layout, Poppler is equal to or worse than the other two parsers on most layouts. The exceptions are Arabic script and rotated pages. On multiple columns its mean is 0.921, against 0.997 (PDFium) and 0.996 (MuPDF). Poppler is the best only on one measure. This is the share of English words in its text of the real English PDFs: 0.942, against 0.929 for each of the other two. The name `accurate` comes from 0007, from before the benchmark. See the first question for the owner.
 
 ## Requirements
 
 - The tenant selects the parser for each upload, with one of three values. A client that sends no value gets `accurate`, so existing clients do not change.
 - The values describe what the tenant gets, not the engine. A value stays true if the engine changes.
 - The three parsers run in the same sandbox, with the limits of 0007. These are 1 GB of memory, 60 seconds of CPU, 120 seconds in total and 50 MB of output. The peak memory of MuPDF in the benchmark (118 MB) is far below the limit.
-- Search must see the same text from each parser, in these ways: no bidi marks, no stray control characters, and no soft hyphens.
+- The text from each parser must have no bidi marks, no stray control characters and no soft hyphens. Search then sees the same characters, but the parsers can still give different words or a different order.
 - The licence of each parser is met. Strata is GPL-2.0-or-later ([#50](https://github.com/sravioli/strata/pull/50)).
 
 ## Proposed design
@@ -47,19 +49,26 @@ The field `pdf_parser` has three values:
 
 | Value | Parser | Why this name | How it runs |
 |---|---|---|---|
-| `accurate` | Poppler | The default. Best text on documents with a simple layout. | The program `pdftotext`, started by `strata-extract` in the sandbox. |
-| `fast` | PDFium | Lowest time in the process: 2.3 ms for each page. | The crate `pdfium-render`, linked in `strata-extract` ([#103](https://github.com/sravioli/strata/issues/103)). |
+| `accurate` | Poppler | The default, and the name of 0007. The data of #104 does not support the name (see "Background and references"). | The program `pdftotext`, started by `strata-extract` in the sandbox. |
+| `fast` | PDFium | Lowest time in the process: 2.3 ms for each page. MuPDF (2.65 ms) is near it, but its time includes the start of a program. | The crate `pdfium-render`, linked in `strata-extract` ([#103](https://github.com/sravioli/strata/issues/103)). |
 | `robust` | MuPDF | Reads the most text from a damaged file. | The program `mutool draw -F text`, started by `strata-extract` in the sandbox. |
 
 The benchmark ran PDFium through Python, and its wall time includes about 35 ms of start-up. A Rust helper has no such cost, so the time in the process is the fair figure.
 
-The scope does not change. The start of an upload (ADR 0005) has the optional field `pdf_parser`. The revision holds the value. The worker reads it and gives it to the extraction process. Strata ignores the field for formats that are not PDF. A value that is not one of the three gets a `400` response.
+The scope does not change. The start of an upload (ADR 0005) has the optional field `pdf_parser`. The revision holds the value. The worker reads it and gives it to the extraction process. Strata ignores the field for formats that are not PDF. A value that is not one of the three gets a `400` response. Until the release of the helper for PDFium ([#103](https://github.com/sravioli/strata/issues/103)), the API also answers `fast` with `400`. Thus no revision gets a parser that the worker does not have.
 
-`strata-extract` gets one function, `clean`, that all three parsers use. It removes three things. The first is the bidi controls (U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069). The second is the control characters other than newline, tab and form feed. The third is the soft hyphen (U+00AD). It runs on the text of each parser before `strata-extract` writes the blocks. One function for all parsers keeps the text equal in the ways of the requirement. It does not change the words.
+`strata-extract` gets one function, `clean`, that all three parsers use. `strata-extract` first divides the text into pages at the form feed, as it does now. Then `clean` runs on the text of each page, before `strata-extract` writes the block. It replaces the removal of NUL in the code now. It does these steps:
+
+1. It removes a soft hyphen (U+00AD) at the end of a line, together with the line break after it. The two parts of the word then join.
+2. It removes each other soft hyphen.
+3. It removes the bidi controls (U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069).
+4. It replaces each other control character with a space. These are U+0000 to U+001F other than newline and tab, U+007F, and U+0080 to U+009F. A carriage return is one of them. A space and not a removal keeps two words apart, as in the benchmark.
+
+`clean` changes no other character. Text in a right-to-left script keeps its logical order. The client that shows a snippet sets the order on the screen. One function for all parsers keeps the text equal in the ways of the requirement.
 
 The sandbox does not change. The three parsers run under E1 to E3 of 0007. The worker image gets the program `mutool` (the package `mupdf-tools`) and the licence text and source offer of MuPDF.
 
-MuPDF is AGPL-3.0. Strata starts `mutool` as a separate program and does not link it. The worker image holds its licence text and an offer of its source, in the same way as for Poppler ([#105](https://github.com/sravioli/strata/issues/105)). Strata runs no modified MuPDF. The worker image therefore passes the obligations of the licence. If Strata changes MuPDF later, the owner decides again.
+MuPDF is AGPL-3.0. Strata starts `mutool` as a separate program and does not link it. The worker image holds its licence text and an offer of its source, in the same way as for Poppler ([#105](https://github.com/sravioli/strata/issues/105)). Strata runs no modified MuPDF. Section 13 of the AGPL-3.0 adds an obligation for a modified version that users reach over a network. It does not apply to an unmodified program. This is the position of this design, not legal advice. The owner decides if it is sufficient. If Strata changes MuPDF later, the owner decides again.
 
 ## Alternatives considered
 
@@ -77,7 +86,7 @@ N/A. The design has no theorem. L0 tests cover `clean` (pure function). L1 tests
 
 ### Infrastructure
 
-The worker image gets `mutool` and the licence text of MuPDF. The image is larger. No new service, queue or secret. Rollout: the new value is accepted when the worker image has `mutool`. A rollback of the worker image while revisions with `robust` exist makes the extraction of them fail. The rollout order is therefore the worker image first, then the API. Metrics: the extraction time and the failure class, labelled with the value of `pdf_parser` (the value does not name a tenant).
+The worker image gets `mutool` and the licence text of MuPDF. The image is larger. No new service, queue or secret. Rollout: the new value is accepted when the worker image has `mutool`. A rollback of the worker image while revisions with `robust` exist makes the extraction of them fail. The rollout order is therefore the worker image first, then the API. The same order applies to `fast` when the helper for PDFium is released. Metrics: the extraction time and the failure class, labelled with the value of `pdf_parser` (the value does not name a tenant).
 
 ### Security and tenant isolation
 
@@ -93,11 +102,14 @@ The test image needs `mutool`. The local dev image needs it too. PDFium stays a 
 
 ## Test cases
 
-L0 covers `clean`: the removal of each class of character, and text with none of them stays equal.
+L0 covers each step of `clean`. A soft hyphen at the end of a line joins the word. A control character becomes a space. Text with none of them stays equal.
 
 | ID | Level | Given, when, then | Decided by | Automated test |
 |---|---|---|---|---|
 | TC-161-01 | L1 | Given three uploads of the same PDF, with `pdf_parser` set to `accurate`, `fast` and `robust`. When the worker extracts each one. Then Poppler, PDFium and MuPDF extract them in this order, and each revision holds its value. | | pending |
+| TC-161-06 | L1 | Given an upload of a PDF with no `pdf_parser`. When the worker extracts it. Then Poppler extracts it, and the revision holds `accurate`. | | pending |
+| TC-161-07 | L1 | Given an upload of a DOCX file with `pdf_parser` set to `robust`. When the worker extracts it. Then the DOCX parser extracts it, and the API did not answer `400`. | | pending |
+| TC-161-08 | L1 | Given a release with no helper for PDFium. When a client starts an upload with `pdf_parser` set to `fast`. Then the API answers `400` and creates no revision. | | pending |
 | TC-161-02 | L1 | Given an upload with `pdf_parser` set to `mupdf`. When the client starts it. Then the API answers `400` and creates no revision. | | pending |
 | TC-161-03 | L1 | Given a PDF with a bidi mark, a stray control character and a soft hyphen in the text of each parser. When the worker extracts it with each value. Then the text parts hold none of the three. | | pending |
 | TC-161-04 | L2 | Given a PDF uploaded with `robust`. When the worker is done and the client searches for a word of the file. Then the search finds the file. | | pending |
@@ -107,7 +119,8 @@ L0 covers `clean`: the removal of each class of character, and text with none of
 
 For the owner:
 
-- Is it right that `clean` removes the soft hyphen? It joins a word that a line break splits, so search finds it. If the owner prefers to keep the soft hyphen, search misses such a word.
+- Does the owner keep the name `accurate` for Poppler, and Poppler as the default? The data of #104 does not support the name. The options are these. Keep both, because existing clients do not send the field. Give Poppler a different name before the first release of the API, and keep it as the default. Make `robust` the default. A change of a name is cheap now and expensive after the first release.
+- Is it right that `clean` removes the soft hyphen, and joins a word at the end of a line? The benchmark found no soft hyphen in the output of Poppler, so the effect on real files is not known. If the owner prefers to keep the soft hyphen, search misses a word that has one.
 - Does the owner accept this position on the AGPL of MuPDF? It is a separate program with no changes, and the image holds the licence text and a source offer.
 
 For the implementation:

@@ -27,7 +27,7 @@ The decision has these parts:
 
 * A manifest in git gives each entry a recipe, the expected result and the limit or check that must stop it. The expected result is one class, a set of permitted classes, or text.
 * A Python script with the standard library only builds each file again on each run, with the same bytes each time.
-* The check runs the real `strata-extract` in the real sandbox, through the code of the worker. It runs each PDF with both parsers.
+* The check runs the real `strata-extract` in the real sandbox, through the code of the worker. It runs each PDF with each parser. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): before, "both parsers".
 * `ExtractionCrash` is never an expected result. A crash stops the merge.
 * CI runs the check on each pull request and each push to `main` that changes extraction, with a path filter. The required check `ci-ok` needs the job.
 * The owner decides the categories of entries in the tech design. A new entry in a category needs no decision.
