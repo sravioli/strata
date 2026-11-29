@@ -27,3 +27,7 @@ Chosen option: "{title of option 1}", because {justification}.
 
 * Good, because {positive consequence}
 * Bad, because {negative consequence}
+
+## Changelog
+
+* {YYYY-MM-DD}: {a short, accurate phrase about the edit} (#{issue}, [diff]({link to the change of this file in the pull request})). See `docs/agents/decision-workflow.md`.

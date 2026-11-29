@@ -14,3 +14,5 @@ f51863c4dd9d0305eecd18ce30c7a819ce499906:dev/otel-collector.yaml:generic-passwor
 60d901fc6483f32c19e56cdf370815013dc5dbc1:compose.yaml:generic-password:100
 # Development URL of strata_operator in make web: the password of dev/roles.sql, as in scripts/dev.sh. Not a real secret.
 3637f05b89e3497db1f83ba2ef9a61929e4a4554:scripts/web.sh:generic-credential-uri:37
+# The name of the fixture user-password in the benchmark spike of #164 (phase1.py): a test file name, not a password.
+1976dc0a0ec74ecd34de28670abc17b060a15723:spike/pdf-bench-164/phase1.py:generic-password:14

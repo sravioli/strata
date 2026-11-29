@@ -19,8 +19,8 @@ Non-goals:
 
 - Fuzzing of the readers and the parsers ([#93](https://github.com/sravioli/strata/issues/93)).
 - Real malformed files from public sets, to test the PDF parsers ([#94](https://github.com/sravioli/strata/issues/94)).
-- The benchmark of PDFium and Poppler. It measures text quality and speed, not limits (0007).
-- Files above 100 MB. The start of an upload rejects a declared size above 100 MB, and the finish rejects a real size above it with `FileTooLarge` (0006). Thus they never reach extraction. Amended on 2026-11-21 ([#49](https://github.com/sravioli/strata/issues/49)): before, this line said that the start gives `FileTooLarge`.
+- The benchmark of the PDF parsers ([#164](https://github.com/sravioli/strata/issues/164)). It measures text quality and speed, not limits.
+- Files above 100 MB. The start of an upload rejects a declared size above 100 MB, and the finish rejects a real size above it with `FileTooLarge` (0006). Thus they never reach extraction.
 
 ## Background and references
 
@@ -29,10 +29,10 @@ Tech design 0007 decides these points:
 - A separate binary, `strata-extract`, parses one file in nsjail and writes one JSON document to standard output.
 - The limits are 1 GB of memory, 60 seconds of CPU time and 120 seconds of wall-clock time. The output limit is 50 MB, and the limit for the expanded content of an archive is 500 MB.
 - The reader of DOCX and PPTX counts the expanded bytes. Before `calamine` opens an XLSX file, `strata-extract` adds the expanded sizes in the directory of the archive.
-- The classes for a reason in the file are `ExtractionTimeout`, `ExtractionMemory`, `ExtractionCrash`, `ExtractionOutputTooLarge`, `ArchiveTooLarge`, `UnsupportedFormat`, `EncryptedFile` and `MalformedFile`. This design adds `EncryptedFile` to 0007. The worker gives `InvalidOutput` to output that fails its check.
-- The tenant selects the PDF parser for each upload: `accurate` (the program `pdftotext` of Poppler) or `fast` (PDFium).
+- The classes for a reason in the file are `ExtractionTimeout`, `ExtractionMemory`, `ExtractionCrash`, `ExtractionOutputTooLarge`, `ArchiveTooLarge`, `UnsupportedFormat`, `EncryptedFile` and `MalformedFile`. The worker gives `InvalidOutput` to output that fails its check.
+- The tenant selects the PDF parser for each upload: `accurate` (MuPDF), `fast` (PDFium) or `robust` (PDFBox). Design 0161 gives the details.
 
-`docs/agents/testing.md` defines the levels. An L1 test runs against real local dependencies, and it fails when a dependency is not available. It does not skip. Issue #48 noted that this kind of test was outside L0 to L3. The owner decided on 2026-11-21 that it is an L1 test.
+`docs/agents/testing.md` defines the levels. An L1 test runs against real local dependencies, and it fails when a dependency is not available. It does not skip. The corpus check is an L1 test.
 
 Office files (DOCX, PPTX, XLSX) are ZIP archives of XML parts. Each entry of a ZIP archive has its compressed size and its expanded size twice: in a local header and in the central directory. A program can write false sizes in both. DEFLATE compresses a long run of one byte approximately 1,000 times, so a file of 1 MB can expand to approximately 1 GB. Several entries of the central directory can also point to the same compressed data.
 
@@ -55,7 +55,7 @@ References:
 | H2 | The expected result is one class, a set of permitted classes, or "text": the extraction succeeds. `ExtractionCrash` is never an expected result. |
 | H3 | Git holds no generated hostile file. A script builds each file again on each run, and the same script gives the same bytes each time. |
 | H4 | The check runs the real `strata-extract` in the real sandbox, with the limits of 0007, through the same code that the worker uses to start it. |
-| H5 | Each PDF entry runs two times: one time with `accurate` and one time with `fast`. |
+| H5 | Each PDF entry runs three times: one time with each value of `pdf_parser`. |
 | H6 | The check fails, and does not skip, when nsjail, user namespaces or a corpus file is not available. |
 | H7 | CI runs the check on each pull request and each push to `main` that changes the extraction process, its dependencies, its sandbox configuration or the corpus. |
 
@@ -84,7 +84,7 @@ corpus manifest (JSON, in git)        generator (scripts/, Python)
                                 compare the class with the expected result
 ```
 
-1. **The manifest.** One JSON file next to the test target of `strata-extract`. The owner decides the categories of entries in this design (TC-48-01 to TC-48-11). An agent can add an entry to a category with no new decision. A new category needs a change to this design.
+1. **The manifest.** One JSON file next to the test target of `strata-extract`. This design sets the categories of entries (TC-48-01 to TC-48-11). An agent can add an entry to a category with no new decision. A new category needs a change to this design.
 2. **The generator.** A script in `scripts/`, Python 3 with the standard library only, as for each repo tool (`docs/agents/testing.md`). It reads the manifest and builds each file from its recipe into `target/hostile-corpus/`. It has no random input, so it gives the same bytes on each run. Its tests in `scripts/tests/` check the cheap properties of each recipe, for example the sizes in the directory of an archive.
 3. **The check.** An L1 test target of `strata-extract`, with `required-features = ["corpus"]`. For each entry it starts the extraction through the function that the worker calls. Then it compares the result with the expected result. The check runs one extraction for each entry, with no job and no revision. Thus the retry rules of a job do not apply to it. A failure names the entry, the parser and the class that it got.
 
@@ -116,17 +116,17 @@ A crash file that fuzzing finds ([#93](https://github.com/sravioli/strata/issues
 
 ## Alternatives considered
 
-**A separate kind of test, next to L0 to L3.** A new kind gets its own rules and its own command. But the check is an L1 test: it runs against real local dependencies, nsjail and the kernel. A new kind adds rules that L1 already has. The owner selected L1 on 2026-11-21.
+**A separate kind of test, next to L0 to L3.** A new kind gets its own rules and its own command. But the check is an L1 test: it runs against real local dependencies, nsjail and the kernel. A new kind adds rules that L1 already has.
 
 **Run the corpus on each pull request, or only on a schedule.** Each pull request is the safest choice, but most pull requests do not touch extraction, and a run can take minutes. A run only on a schedule finds a fault after the merge. The path filter runs the corpus exactly when a change can break it.
 
 **Hostile files in git.** Real files are more realistic, but antivirus software can flag them, and each file has a licence question. Generated files test the same limits. Real files are the subject of [#94](https://github.com/sravioli/strata/issues/94).
 
-**Real malformed files from a public set.** The Stressful PDF Corpus of the PDF Association has approximately 32,500 files from the bug trackers of PDF tools. These files test the native PDF parsers, which generated files rarely do. But this design found no licence statement for the set, and CI must then download the files. The owner moved this to [#94](https://github.com/sravioli/strata/issues/94).
+**Real malformed files from a public set.** The Stressful PDF Corpus of the PDF Association has approximately 32,500 files from the bug trackers of PDF tools. These files test the native PDF parsers, which generated files rarely do. But this design found no licence statement for the set, and CI must then download the files. [#94](https://github.com/sravioli/strata/issues/94) decides it.
 
-**Fuzzing in this design.** Fuzzing finds new crashes, and a static corpus does not. But `cargo-fuzz` needs a nightly toolchain and a long run time. The owner moved it to [#93](https://github.com/sravioli/strata/issues/93).
+**Fuzzing in this design.** Fuzzing finds new crashes, and a static corpus does not. But `cargo-fuzz` needs a nightly toolchain and a long run time. [#93](https://github.com/sravioli/strata/issues/93) decides it.
 
-**A generator in Rust, inside the test.** The crate `zip` can write archives. But most recipes write bytes that a correct writer refuses to write, for example false sizes. The repo tools are in Python (`docs/agents/testing.md`), and the owner selected a script.
+**A generator in Rust, inside the test.** The crate `zip` can write archives. But most recipes write bytes that a correct writer refuses to write, for example false sizes. The repo tools are in Python (`docs/agents/testing.md`), so the generator is a Python script.
 
 ## Proof obligations
 
@@ -175,15 +175,6 @@ L0: the tests of the generator in `scripts/tests/` check the properties of each 
 
 ## Unresolved questions
 
-The owner answered these questions on 2026-11-21:
-
-1. The corpus is an L1 test, with a manifest of entries. The owner decides the categories in this design.
-2. CI runs it on each pull request and each push to `main` that changes extraction, with a path filter.
-3. A script generates the files. Real malformed files are a later decision ([#94](https://github.com/sravioli/strata/issues/94)).
-4. Fuzzing is a later decision ([#93](https://github.com/sravioli/strata/issues/93)).
-5. A file that needs a password gets the new class `EncryptedFile`: a PDF with a user password, or an Office file with a password. Then a client can tell its user to remove the password. This pull request adds the class to 0007 and ADR 0006. The readiness design ([#47](https://github.com/sravioli/strata/issues/47)) shows the classes of 0007, so it does not change. Decryption is a much later decision ([#98](https://github.com/sravioli/strata/issues/98)).
-6. The owner approved the test cases TC-48-01 to TC-48-11.
-
 Implementation resolves these points:
 
 - The exact recipe of each entry, and the format of the manifest.
@@ -191,3 +182,9 @@ Implementation resolves these points:
 - The real run time of the corpus in CI, below the timeout of 15 minutes.
 - The form of the L1 command when only some crates of the workspace have the feature `l1`, for example `--features strata-extract/l1`.
 - Which class the XLSX of TC-48-04 gets. The result depends on the ZIP reader of `calamine`, so the entry permits two classes.
+
+## Changelog
+
+- 2026-11-21: Created (#48, [diff](https://github.com/sravioli/strata/pull/96/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).
+- 2026-11-21: Let the finish of an upload, not its start, give `FileTooLarge` for the real size (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).
+- 2026-11-29: Set the PDF parsers to MuPDF, PDFium and PDFBox, and ran each PDF entry with each of them. Also rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).

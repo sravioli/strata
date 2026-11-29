@@ -20,9 +20,27 @@ Every change to what Strata does, or to how it is built, passes through a **tech
 
 The pull request that finishes an issue's work says `Closes #<issue>`. An issue that is only a decision has nothing to implement, so it skips step 5 and its design pull request closes it.
 
+## Writing a tech design
+
+A tech design is a snapshot of the decisions at one time. It is not a record of how the decisions came to be. These rules apply to each tech design and each ADR:
+
+- Write each decision as a fact in the present tense: "The default is `accurate`." Do not write "The owner decided on 2026-11-29 that the default is `accurate`."
+- Do not tell what the text said before, or what was true before: no "before, …", "now …" or "is new".
+- The owner takes each decision, so the text does not name the owner as the source of a decision or a fact: no "the owner decided", "the owner chose" or "(owner, date)". Only the header `Decided by` and the column `Decided by` of the test cases record who decided and when.
+- An alternative gets its reason only. Do not write who rejected it or when.
+- A question for the owner stays under "Unresolved questions" until the owner answers it. Then the answer goes into the text as a fact, and the question goes away.
+
+The last section of each file is `## Changelog`. It lists the creation of the file and each edit after the owner accepted it, oldest first, one list item for each edit (an ADR uses `*` in place of `-`):
+
+```markdown
+- YYYY-MM-DD: <a short, accurate phrase about the edit> (#<issue>, [diff](<link>)).
+```
+
+`#<issue>` is the issue of the edit, or the pull request when no issue exists. The link points to the change of this file in the pull request of the edit: `https://github.com/sravioli/strata/pull/<N>/files#diff-<hash>`. The hash is the SHA-256 of the path of the file in the repo, from `printf '%s' <path> | sha256sum`. Link to the pull request, not to a commit, because the pull request holds the whole edit, and the link works before the merge. The first entry is `Created`, with the link to the pull request that added the file. The edits to a draft before the owner accepts it get no entry.
+
 ## Changes to an accepted design
 
-A later decision can change an accepted design. Then the pull request of that decision changes the text of the design and of its ADR. At each changed place it adds a note: `Amended on YYYY-MM-DD (#<issue>): <what changed>`. The owner decides the change when they merge the pull request. A test case row follows `testing.md` after its spec scenario exists.
+A later decision can change an accepted design. Then the pull request of that decision edits the text of the design and of its ADR in place. Each file stays a snapshot (see "Writing a tech design"). It adds no note at the changed place. It adds one line to the `## Changelog` of each file that it edits. The owner decides the change when they merge the pull request. A test case row follows `testing.md` after its spec scenario exists.
 
 The ADR numbers and the tech design numbers are different. Cite an ADR with its subject, for example "ADR 0004 (job queue)". `docs/adr/README.md` lists each ADR with its tech design and its issue.
 
