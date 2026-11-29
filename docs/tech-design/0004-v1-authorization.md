@@ -280,3 +280,4 @@ These questions belong to later designs:
 - 2026-11-21: Linked each deferred item to its issue (#84, [diff](https://github.com/sravioli/strata/pull/84/files#diff-4b540ae699c7d0ecd176233e13c5e1f36946fc23af5618c72ce53000029dc660)).
 - 2026-11-21: Added the identity transaction, parked a denied job, and set route 1 for the proofs (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-4b540ae699c7d0ecd176233e13c5e1f36946fc23af5618c72ce53000029dc660)).
 - 2026-11-21: Added the job action `RemoveDocumentFiles` and its theorem statements (#69, [diff](https://github.com/sravioli/strata/pull/90/files#diff-4b540ae699c7d0ecd176233e13c5e1f36946fc23af5618c72ce53000029dc660)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-4b540ae699c7d0ecd176233e13c5e1f36946fc23af5618c72ce53000029dc660)).

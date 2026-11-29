@@ -433,3 +433,4 @@ These questions belong to later designs:
 - 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
 - 2026-11-25: Returned one search hit for each matching location, with a snippet (#145, [diff](https://github.com/sravioli/strata/pull/147/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
 - 2026-11-26: Checked the `leakproof` mark in `strata migrate`, limited the time of a request body, and added TLS to PostgreSQL (#154, [diff](https://github.com/sravioli/strata/pull/155/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).

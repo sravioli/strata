@@ -305,3 +305,4 @@ Each item has an issue:
 - 2026-11-21: Used the internal state names of the walking skeleton (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-94f1276550d765d117e777fe2b5f5ccfd2b9a39ededd30655808e08f586d5ec8)).
 - 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-94f1276550d765d117e777fe2b5f5ccfd2b9a39ededd30655808e08f586d5ec8)).
 - 2026-11-26: Limited the time of a request body to 10 seconds (#154, [diff](https://github.com/sravioli/strata/pull/155/files#diff-94f1276550d765d117e777fe2b5f5ccfd2b9a39ededd30655808e08f586d5ec8)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-94f1276550d765d117e777fe2b5f5ccfd2b9a39ededd30655808e08f586d5ec8)).

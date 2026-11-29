@@ -331,3 +331,4 @@ Implementation resolves these points:
 - 2026-11-20: Removed the login, and let external identity providers issue the access tokens (#21, [diff](https://github.com/sravioli/strata/pull/51/files#diff-b2fda3f3ea4d7cabec802a2033ea50c3ce7596b01392e76a689221b4dd74d586)).
 - 2026-11-21: Linked each deferred item to its issue (#84, [diff](https://github.com/sravioli/strata/pull/84/files#diff-b2fda3f3ea4d7cabec802a2033ea50c3ce7596b01392e76a689221b4dd74d586)).
 - 2026-11-21: Made the request flow agree with the identity transaction of 0004 and 0021 (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-b2fda3f3ea4d7cabec802a2033ea50c3ce7596b01392e76a689221b4dd74d586)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-b2fda3f3ea4d7cabec802a2033ea50c3ce7596b01392e76a689221b4dd74d586)).

@@ -52,3 +52,4 @@ The decision has these parts:
 
 * 2026-11-18: Created (#5, [diff](https://github.com/sravioli/strata/pull/24/files#diff-6a1bc6e69b0f14f6ed0b2bd70ae6fb56edfead1801bf3d7fe72c711f9c81a432)).
 * 2026-11-21: Let the claim take `Running` jobs whose lease expired, made the bound approximate, and limited the API to the column `state` (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-6a1bc6e69b0f14f6ed0b2bd70ae6fb56edfead1801bf3d7fe72c711f9c81a432)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-6a1bc6e69b0f14f6ed0b2bd70ae6fb56edfead1801bf3d7fe72c711f9c81a432)).

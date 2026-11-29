@@ -48,3 +48,4 @@ The decision has these parts:
 * 2026-11-18: Created (#4, [diff](https://github.com/sravioli/strata/pull/19/files#diff-aa0dff864d3f43f9bef303800546cb4dd68811dd370c722bfe3e1762e567a790)).
 * 2026-11-21: Added the identity transaction before the decision, and parked a denied job (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-aa0dff864d3f43f9bef303800546cb4dd68811dd370c722bfe3e1762e567a790)).
 * 2026-11-21: Added the job action `RemoveDocumentFiles`, and set the count of account actions to four (#69, [diff](https://github.com/sravioli/strata/pull/90/files#diff-aa0dff864d3f43f9bef303800546cb4dd68811dd370c722bfe3e1762e567a790)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-aa0dff864d3f43f9bef303800546cb4dd68811dd370c722bfe3e1762e567a790)).

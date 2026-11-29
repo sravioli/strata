@@ -47,3 +47,4 @@ The decision has these parts:
 
 * 2026-11-15: Created (#3, [diff](https://github.com/sravioli/strata/pull/13/files#diff-ec06abddd556806ea11ae05b793c422f9af89910f0ceaae22e3d55590cf52350)).
 * 2026-11-20: Took the tenant from a token that a trusted issuer signs, and created an account on its first valid request (#21, [diff](https://github.com/sravioli/strata/pull/51/files#diff-ec06abddd556806ea11ae05b793c422f9af89910f0ceaae22e3d55590cf52350)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-ec06abddd556806ea11ae05b793c422f9af89910f0ceaae22e3d55590cf52350)).

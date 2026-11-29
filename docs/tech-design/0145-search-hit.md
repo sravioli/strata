@@ -225,3 +225,4 @@ During implementation:
 ## Changelog
 
 - 2026-11-25: Created (#145, [diff](https://github.com/sravioli/strata/pull/147/files#diff-a07614c74e6373687e31502f0257ddf13d70ba3cb9986546550512ef36fe6948)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-a07614c74e6373687e31502f0257ddf13d70ba3cb9986546550512ef36fe6948)).

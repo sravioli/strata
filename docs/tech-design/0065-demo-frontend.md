@@ -212,3 +212,4 @@ During implementation:
 
 - 2026-11-25: Created (#65, [diff](https://github.com/sravioli/strata/pull/143/files#diff-f663a67ffbc359379cf2bb9cf188cd0598da547611e0104e561c93ffd48cc6fe)).
 - 2026-11-25: Fixed TC-65-07 to wait for the status `ready` (#65, [diff](https://github.com/sravioli/strata/pull/146/files#diff-f663a67ffbc359379cf2bb9cf188cd0598da547611e0104e561c93ffd48cc6fe)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-f663a67ffbc359379cf2bb9cf188cd0598da547611e0104e561c93ffd48cc6fe)).

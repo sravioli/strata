@@ -336,3 +336,4 @@ Each item has an issue:
 - 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
 - 2026-11-24: Logged the account ID of the caller, not `act.sub` (#133, [diff](https://github.com/sravioli/strata/pull/135/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
 - 2026-11-26: Fetched the keys of each issuer in the background (#154, [diff](https://github.com/sravioli/strata/pull/155/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).

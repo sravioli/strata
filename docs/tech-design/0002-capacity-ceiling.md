@@ -188,3 +188,4 @@ These questions belong to later designs:
 - 2026-11-18: Created (#2, [diff](https://github.com/sravioli/strata/pull/23/files#diff-caa40ab9964fbdcccad05e4c84e68f4d45393fff90c8a60e49446a824c97e267)).
 - 2026-11-18: Removed a reference to an uncommitted draft (#25, [diff](https://github.com/sravioli/strata/pull/25/files#diff-caa40ab9964fbdcccad05e4c84e68f4d45393fff90c8a60e49446a824c97e267)).
 - 2026-11-21: Linked each deferred item to its issue (#84, [diff](https://github.com/sravioli/strata/pull/84/files#diff-caa40ab9964fbdcccad05e4c84e68f4d45393fff90c8a60e49446a824c97e267)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-caa40ab9964fbdcccad05e4c84e68f4d45393fff90c8a60e49446a824c97e267)).

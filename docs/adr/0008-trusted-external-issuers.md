@@ -51,3 +51,4 @@ The decision has these parts:
 * 2026-11-20: Created (#21, [diff](https://github.com/sravioli/strata/pull/51/files#diff-fafb1bc691d43684d0f089d4d1c6f36361071ee4e8bb8459d5c4ab758a77660a)).
 * 2026-11-21: Recorded the key cache as an exception to S1 of ADR 0003 (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-fafb1bc691d43684d0f089d4d1c6f36361071ee4e8bb8459d5c4ab758a77660a)).
 * 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-fafb1bc691d43684d0f089d4d1c6f36361071ee4e8bb8459d5c4ab758a77660a)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-fafb1bc691d43684d0f089d4d1c6f36361071ee4e8bb8459d5c4ab758a77660a)).

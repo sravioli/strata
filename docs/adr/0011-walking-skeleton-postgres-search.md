@@ -52,3 +52,4 @@ The decision has these parts:
 * 2026-11-22: Replaced `object_store` with `rusty-s3` (#49, [diff](https://github.com/sravioli/strata/pull/119/files#diff-d091c4d5751cc069bc8dfa00b07639d8cf3ceb9287ea5315ddff86be19e85cf9)).
 * 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-d091c4d5751cc069bc8dfa00b07639d8cf3ceb9287ea5315ddff86be19e85cf9)).
 * 2026-11-25: Returned one search hit for each matching location, with a snippet (#145, [diff](https://github.com/sravioli/strata/pull/147/files#diff-d091c4d5751cc069bc8dfa00b07639d8cf3ceb9287ea5315ddff86be19e85cf9)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-d091c4d5751cc069bc8dfa00b07639d8cf3ceb9287ea5315ddff86be19e85cf9)).

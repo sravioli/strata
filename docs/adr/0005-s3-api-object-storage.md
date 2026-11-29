@@ -55,3 +55,4 @@ The decision has these parts:
 * 2026-11-21: Let a "finish" of a `superseded` revision create no job (#47, [diff](https://github.com/sravioli/strata/pull/60/files#diff-d3b2ed2e7c1ee8f6abbbe8aba0413aad901e6e212a01c69b815b9e3440b0e1c1)).
 * 2026-11-21: Used the job action `RemoveDocumentFiles` for a `RemoveFiles` job (#69, [diff](https://github.com/sravioli/strata/pull/90/files#diff-d3b2ed2e7c1ee8f6abbbe8aba0413aad901e6e212a01c69b815b9e3440b0e1c1)).
 * 2026-11-22: Replaced `object_store` with `rusty-s3` (#49, [diff](https://github.com/sravioli/strata/pull/119/files#diff-d3b2ed2e7c1ee8f6abbbe8aba0413aad901e6e212a01c69b815b9e3440b0e1c1)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-d3b2ed2e7c1ee8f6abbbe8aba0413aad901e6e212a01c69b815b9e3440b0e1c1)).

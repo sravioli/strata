@@ -48,3 +48,4 @@ The decision has these parts:
 
 * 2026-11-21: Created (#47, [diff](https://github.com/sravioli/strata/pull/60/files#diff-4e8453458273852c7efe4e300d6f434a67a5e78522dbe22c40a023dd2a9f5566)).
 * 2026-11-21: Named the internal states of a revision (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-4e8453458273852c7efe4e300d6f434a67a5e78522dbe22c40a023dd2a9f5566)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-4e8453458273852c7efe4e300d6f434a67a5e78522dbe22c40a023dd2a9f5566)).

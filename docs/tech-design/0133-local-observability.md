@@ -170,3 +170,4 @@ During implementation:
 
 - 2026-11-24: Created (#133, [diff](https://github.com/sravioli/strata/pull/135/files#diff-19465816b5c2516e59170da2a62f6f7f32c891c707aa42e7d95de9e4b2820aea)).
 - 2026-11-25: Let `make dev` always start the telemetry profile (#133, [diff](https://github.com/sravioli/strata/pull/136/files#diff-19465816b5c2516e59170da2a62f6f7f32c891c707aa42e7d95de9e4b2820aea)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-19465816b5c2516e59170da2a62f6f7f32c891c707aa42e7d95de9e4b2820aea)).

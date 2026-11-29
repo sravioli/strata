@@ -56,3 +56,4 @@ The decision has these parts:
 ## Changelog
 
 * 2026-11-19: Created (#9, [diff](https://github.com/sravioli/strata/pull/28/files#diff-c6021523c3afba9e9a3ca3cece3cd51fb7e6d6cb56511c880a0f169a2aa86688)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-c6021523c3afba9e9a3ca3cece3cd51fb7e6d6cb56511c880a0f169a2aa86688)).
