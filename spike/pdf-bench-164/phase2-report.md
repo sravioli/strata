@@ -16,16 +16,20 @@ The seven engines ran a corpus of 6,015 generated files in nsjail, with the limi
 | poppler | **0.03 %** | 0.778 | 0.110 | 15.6 | 3.7 |
 | pdfjs | 0.10 % | 0.758 | 0.050 | 81.8 | 53.3 |
 
-- `accurate`: MuPDF. `fast`: PDFium. `robust`: PDFBox; of Poppler, PDFium and MuPDF, MuPDF.
+- By the scores: `accurate` MuPDF, `fast` PDFium, `robust` PDFBox (of Poppler, PDFium and MuPDF, MuPDF). The owner's decisions are below.
 - Each engine is within 2 points of the lowest failure rate (Poppler), and no confidence interval includes the limit. The default is the highest quality of these: MuPDF.
 - Values not used (fewer than 100 files): the five `size` values (`huge-page` 8, `large-images` 8, `many-pages-1000` 8, `many-pages-5000` 4, `near-output-limit` 3). The rules report `size` and do not gate it.
 
-## Decisions for the owner
+## Decisions of the owner (2026-11-29)
 
-1. `robust` goes to PDFBox, which is not Poppler, PDFium or MuPDF. By the rules it takes the name only after a new decision. Of the three, `robust` is MuPDF.
-2. With PDFBox out, MuPDF wins `accurate` and `robust` (and is the default). By the rules, the owner decides when one engine wins two names.
-3. The quarantine: 161 quality files have each engine below 0.5. A rule sorted them into five causes, and a person checked about five by hand (below). The owner signs off on these causes before the results stand.
-4. The corpus has 6,015 files, not about 4,000. The minimum of 100 files for each value sets the size. No rule changed.
+The results raised four questions. The owner decided each one:
+
+1. `robust` goes to PDFBox, which is not Poppler, PDFium or MuPDF, so it needed a new decision. **Decided: PDFBox is `robust`.**
+2. Without PDFBox, MuPDF would win `accurate` and `robust`. **Decided: MuPDF is `accurate`** (and, with PDFBox `robust`, no engine wins two names).
+3. The quarantine: 161 quality files have each engine below 0.5. A rule sorted them into the causes below, and one example of each was checked by hand. **Decided: the owner examined the examples, and each page shows the text of its truth. The causes stand, and the files stay in `quality`.**
+4. The corpus has 6,015 files, not about 4,000. The minimum of 100 files for each value sets the size. No rule changed. **Decided: accepted.**
+
+So the names are: `accurate` MuPDF, `fast` PDFium, `robust` PDFBox. The default is MuPDF.
 
 ## Findings
 
@@ -60,7 +64,7 @@ The serial run must run alone on the machine.
 
 ## Quarantine causes
 
-A rule sorted each file by its values. A person checked about five by hand: one or two of each cause, and each file that the rule did not explain. In each one the page shows the text of the truth, so no cause is an error in the truth.
+A rule sorted each file by its values. One example of each cause was checked by hand, and the owner examined them on 2026-11-29: each page shows the text of its truth, so no cause is an error in the truth.
 
 | Cause | Files | Ids |
 |---|---|---|
