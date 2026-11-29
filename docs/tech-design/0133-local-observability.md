@@ -158,7 +158,7 @@ L0 tests cover the parse and the format of `traceparent`, and the attribute sets
 
 ## Unresolved questions
 
-None for the owner.
+None.
 
 During implementation:
 

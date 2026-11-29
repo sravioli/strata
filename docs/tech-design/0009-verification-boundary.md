@@ -23,7 +23,7 @@ Non-goals:
 
 ## Background and references
 
-The position of the owner on issue [#9](https://github.com/sravioli/strata/issues/9) is: use Lean as much as possible, to guide developers and agents to the fastest correct implementation.
+The aim of issue [#9](https://github.com/sravioli/strata/issues/9) is: use Lean as much as possible, to guide developers and agents to the fastest correct implementation.
 
 Spike [#8](https://github.com/sravioli/strata/issues/8) tested the route in which Charon and Aeneas translate Rust into Lean, and a proof is about the translated code. Its findings:
 
@@ -136,7 +136,7 @@ A full build of Mathlib in CI is slow. Implementation checks whether the built L
 
 ### The code of the spike
 
-The workspace (issue [#11](https://github.com/sravioli/strata/issues/11)) does not import the code of the spike. The spike measured whether the route works. Its slice of the revision lifecycle was not designed in a tech design, and the owner did not accept it. The workspace starts the core crate with `authorize`, `authorized_scope` and `job_step`, which accepted designs define.
+The workspace (issue [#11](https://github.com/sravioli/strata/issues/11)) does not import the code of the spike. The spike measured whether the route works. Its slice of the revision lifecycle was not designed in a tech design, so it is not accepted. The workspace starts the core crate with `authorize`, `authorized_scope` and `job_step`, which accepted designs define.
 
 The branch of the spike stays as the record of the measurement. It also shows the methods that implementation uses again: `charon --start-from`, the layout of a refinement proof, and the pins. When a design for the revision lifecycle is accepted, its code can start from the slice of the spike.
 
@@ -198,7 +198,7 @@ L0: these checks run in CI on each pull request that changes Rust code of the co
 
 ## Unresolved questions
 
-None for the owner.
+None.
 
 Implementation resolves these points:
 

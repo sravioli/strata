@@ -315,7 +315,7 @@ The IDs TC-3-08 and TC-3-14 are not used. v1 has no login flow ([#21](https://gi
 
 ## Unresolved questions
 
-None for the owner.
+None.
 
 Implementation resolves these points:
 

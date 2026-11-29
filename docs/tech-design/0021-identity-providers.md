@@ -13,7 +13,7 @@ In v1, Strata issues no access tokens. It verifies the access tokens of external
 
 The tenancy design ([#3](https://github.com/sravioli/strata/issues/3)) says that the tenant of a request comes only from a verified access token. It left open who issues that token. The v1 authorization design ([#4](https://github.com/sravioli/strata/issues/4)) builds the principal from the verified token. The walking skeleton ([#49](https://github.com/sravioli/strata/issues/49)) needs a token that the API accepts.
 
-The owner gave these facts:
+These facts are the base of the design:
 
 - Strata must accept the tokens of several identity providers at the same time. Example: one product uses Duende IdentityServer, and a different product uses a different library.
 - A product calls Strata for a user, and the request must name that user.
@@ -309,7 +309,7 @@ L3: none in this design. The added reads use primary keys in the transaction tha
 
 ## Unresolved questions
 
-None for the owner.
+None.
 
 Implementation resolves these points:
 

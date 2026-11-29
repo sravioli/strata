@@ -206,7 +206,7 @@ TC-49-02, TC-49-05, TC-49-06, TC-3-10, TC-4-01 and TC-4-09 keep their meaning. T
 
 ## Unresolved questions
 
-None for the owner.
+None.
 
 A snippet lacks the text of each HTML or XML tag (see "The snippet"). A snippet with the exact text is a later design: [#148](https://github.com/sravioli/strata/issues/148).
 

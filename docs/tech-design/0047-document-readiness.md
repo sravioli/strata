@@ -19,7 +19,7 @@ The known facts:
 - v1 has no message bus and no status cache ([#2](https://github.com/sravioli/strata/issues/2), [#5](https://github.com/sravioli/strata/issues/5)).
 - At the design ceiling, clients upload 10,000 revisions each hour ([#2](https://github.com/sravioli/strata/issues/2)).
 
-The owner asked which mechanism other services use. Services that process documents in the background give a status resource that the client reads again. Some also send a notification. The notification never replaces the status resource. See "Prior art".
+Services that process documents in the background give a status resource that the client reads again. Some also send a notification. The notification never replaces the status resource. See "Prior art".
 
 ## Guide-level explanation
 
@@ -283,7 +283,7 @@ L3: none in this design. TC-2-01 of the capacity design measures the read load. 
 
 ## Unresolved questions
 
-None for the owner.
+None.
 
 Implementation resolves these points:
 

@@ -192,7 +192,7 @@ TC-65-07 runs locally with Playwright. It has a pending marker in CI until CI ca
 
 ## Unresolved questions
 
-None for the owner.
+None.
 
 New issues, linked from #65:
 

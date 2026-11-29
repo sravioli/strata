@@ -21,7 +21,7 @@ Non-goals:
 
 ## Background and references
 
-The position of the owner (map [#1](https://github.com/sravioli/strata/issues/1)):
+The position of map [#1](https://github.com/sravioli/strata/issues/1):
 
 - Approximately 50,000 registered accounts in total. This number is an estimate and a goal, not a measurement. These are not concurrent accounts. A concurrent account is an account that sends requests in the peak period, and the ceiling is a reasonable peak derived from the registered accounts.
 - The number of tenants is not known.
@@ -43,13 +43,13 @@ References:
 
 | ID | Quantity | Ceiling | Source |
 |---|---|---|---|
-| C0 | Registered accounts, across all tenants | 50,000 | The owner |
-| C1 | Concurrent accounts: accounts that send requests in the peak period | 10,000, which is 20 % of C0 | The owner |
-| C2 | Searches | 1,000 each second. This is one search for each concurrent account each 10 seconds. | The owner |
+| C0 | Registered accounts, across all tenants | 50,000 | Map #1 |
+| C1 | Concurrent accounts: accounts that send requests in the peak period | 10,000, which is 20 % of C0 | Map #1 |
+| C2 | Searches | 1,000 each second. This is one search for each concurrent account each 10 seconds. | Map #1 |
 | C3 | Tenants | Each target holds for 1 tenant and for 50,000 tenants, with the same total data | Tenancy design |
-| C4 | Uploads | 10,000 each hour, which is approximately 3 each second. This is one upload for each concurrent account each hour. | The owner |
-| C5 | Documents in the test corpus | 5,000,000 documents, which is 100 for each registered account. One tenant can hold half of all documents. | The owner |
-| C6 | Search latency at C2 | 95 % of searches in 500 ms or less, and 99 % in 1 s or less | The owner |
+| C4 | Uploads | 10,000 each hour, which is approximately 3 each second. This is one upload for each concurrent account each hour. | Map #1 |
+| C5 | Documents in the test corpus | 5,000,000 documents, which is 100 for each registered account. One tenant can hold half of all documents. | Map #1 |
+| C6 | Search latency at C2 | 95 % of searches in 500 ms or less, and 99 % in 1 s or less | Map #1 |
 
 C1 keeps a margin: a tool for organisations usually has a smaller part of its accounts in use at the same time. C2 keeps a margin too: a person usually searches less than one time each minute. The ceiling is for one deployment of Strata. A search here is one request to the search route. It can contain a lexical search, a vector search and the fusion of the two.
 
@@ -117,7 +117,7 @@ This rule comes from the tenancy design, and this design adds the targets. Each 
 
 ## Alternatives considered
 
-**All 50,000 accounts concurrent.** This ceiling has 10,000 searches each second. It needs ten times the hardware in tests, for a load that the owner does not expect. This design uses a peak that it derives from the registered accounts, with a margin. Stateless processes keep the cost of a higher ceiling small: a deployment adds copies.
+**All 50,000 accounts concurrent.** This ceiling has 10,000 searches each second. It needs ten times the hardware in tests, for a load that map #1 does not expect. This design uses a peak that it derives from the registered accounts, with a margin. Stateless processes keep the cost of a higher ceiling small: a deployment adds copies.
 
 **Sticky sessions and state in memory.** A copy keeps the data of its sessions, for example the status of the account. This removes some database reads. But a copy then cannot stop without the loss of sessions, and a new copy does not take load at once. It also makes the status cache of ADR 0002 incorrect between copies.
 

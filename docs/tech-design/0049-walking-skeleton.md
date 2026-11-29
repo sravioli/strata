@@ -400,7 +400,7 @@ The third change has TC-49-03. It also checks the clauses of TC-49-02 and TC-49-
 
 ## Unresolved questions
 
-None for the owner.
+None.
 
 Implementation resolves these points:
 
