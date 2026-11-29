@@ -164,17 +164,17 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 
 | ID | Level | Given, when, then | Decided by | Automated test |
 |---|---|---|---|---|
-| TC-161-01 | L1 | Given three uploads of the same PDF, with `pdf_parser` set to `accurate`, `fast` and `robust`. When the worker extracts each one. Then MuPDF, PDFium and PDFBox extract them in this order, and each revision holds its value. | | pending |
-| TC-161-06 | L1 | Given an upload of a PDF with no `pdf_parser`. When the worker extracts it. Then MuPDF extracts it, and the revision holds `accurate`. | | pending |
-| TC-161-07 | L1 | Given an upload of a DOCX file with `pdf_parser` set to `robust`. When the worker extracts it. Then the DOCX parser extracts it, and the API did not answer `400`. | | pending |
-| TC-161-08 | L1 | Given `STRATA_PDF_PARSERS` set to `accurate`. When a client starts an upload with `pdf_parser` set to `robust` or `fast`. Then the API answers `400` and creates no revision. | | pending |
-| TC-161-09 | L0 | Given a `Cargo.lock` with a crate that links MuPDF. When the CI check runs. Then the check fails. | | pending |
-| TC-161-02 | L1 | Given an upload with `pdf_parser` set to `mupdf`. When the client starts it. Then the API answers `400` and creates no revision. | | pending |
-| TC-161-03 | L1 | Given a PDF with a bidi mark, a stray control character and a soft hyphen in the text of each parser. When the worker extracts it with each value. Then the text parts hold none of the three. | | pending |
-| TC-161-04 | L2 | Given a PDF uploaded with `robust`. When the worker is done and the client searches for a word of the file. Then the search finds the file. | | pending |
-| TC-161-05 | L2 | Given a damaged PDF that MuPDF rejects and PDFBox reads (from the corpus of #48). When the tenant uploads it with `robust`. Then the revision is `Ready`. | | pending |
-| TC-161-10 | L1 | Given an upload with `pdf_parser` set to `accurate`. When the worker extracts it. Then `mutool` reads the file at `/in.pdf`, a write to `/in.pdf` fails, and the worker removes the file after the run. | | pending |
-| TC-161-11 | L1 | Given an upload with `pdf_parser` set to `robust`. When the worker extracts it. Then the run has `pids.max` 16 and only the variable `LD_LIBRARY_PATH`, and the text holds no warning of the JVM. A run with `accurate` keeps `pids.max` 2 and an empty environment. | | pending |
+| TC-161-01 | L1 | Given three uploads of the same PDF, with `pdf_parser` set to `accurate`, `fast` and `robust`. When the worker extracts each one. Then MuPDF, PDFium and PDFBox extract them in this order, and each revision holds its value. | sravioli, 2026-11-29 | pending |
+| TC-161-06 | L1 | Given an upload of a PDF with no `pdf_parser`. When the worker extracts it. Then MuPDF extracts it, and the revision holds `accurate`. | sravioli, 2026-11-29 | pending |
+| TC-161-07 | L1 | Given an upload of a DOCX file with `pdf_parser` set to `robust`. When the worker extracts it. Then the DOCX parser extracts it, and the API did not answer `400`. | sravioli, 2026-11-29 | pending |
+| TC-161-08 | L1 | Given `STRATA_PDF_PARSERS` set to `accurate`. When a client starts an upload with `pdf_parser` set to `robust` or `fast`. Then the API answers `400` and creates no revision. | sravioli, 2026-11-29 | pending |
+| TC-161-09 | L0 | Given a `Cargo.lock` with a crate that links MuPDF. When the CI check runs. Then the check fails. | sravioli, 2026-11-29 | pending |
+| TC-161-02 | L1 | Given an upload with `pdf_parser` set to `mupdf`. When the client starts it. Then the API answers `400` and creates no revision. | sravioli, 2026-11-29 | pending |
+| TC-161-03 | L1 | Given a PDF with a bidi mark, a stray control character and a soft hyphen in the text of each parser. When the worker extracts it with each value. Then the text parts hold none of the three. | sravioli, 2026-11-29 | pending |
+| TC-161-04 | L2 | Given a PDF uploaded with `robust`. When the worker is done and the client searches for a word of the file. Then the search finds the file. | sravioli, 2026-11-29 | pending |
+| TC-161-05 | L2 | Given a damaged PDF that MuPDF rejects and PDFBox reads (from the corpus of #48). When the tenant uploads it with `robust`. Then the revision is `Ready`. | sravioli, 2026-11-29 | pending |
+| TC-161-10 | L1 | Given an upload with `pdf_parser` set to `accurate`. When the worker extracts it. Then `mutool` reads the file at `/in.pdf`, a write to `/in.pdf` fails, and the worker removes the file after the run. | sravioli, 2026-11-29 | pending |
+| TC-161-11 | L1 | Given an upload with `pdf_parser` set to `robust`. When the worker extracts it. Then the run has `pids.max` 16 and only the variable `LD_LIBRARY_PATH`, and the text holds no warning of the JVM. A run with `accurate` keeps `pids.max` 2 and an empty environment. | sravioli, 2026-11-29 | pending |
 
 ## Unresolved questions
 
