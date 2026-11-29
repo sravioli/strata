@@ -179,7 +179,6 @@ Strata SHALL start `mutool` as a separate program. A check SHALL fail when `Carg
 - **GIVEN** a `Cargo.lock` with a crate that links MuPDF
 - **WHEN** the CI check runs
 - **THEN** the check fails
-- **PENDING** The L0 test comes with this change.
 
 #### Scenario: The Cargo.lock of the repository
 

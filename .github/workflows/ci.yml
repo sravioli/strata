@@ -34,6 +34,8 @@ jobs:
           filters: |
             config:
               - '**/*.{md,yaml,yml,toml,sh}'
+              - 'Cargo.lock'
+              - 'scripts/check-no-mupdf-link.py'
               - '.github/**'
               - 'Makefile'
             prose:
@@ -52,6 +54,8 @@ jobs:
               - 'Makefile'
               - '.github/requirements/tools.env'
               - 'scripts/install-tool.sh'
+              - 'scripts/install-parsers.sh'
+              - 'java/**'
             deny:
               - '**/Cargo.toml'
               - '**/Cargo.lock'

@@ -79,6 +79,7 @@ lint: tools
 	actionlint
 	git ls-files -z '*.toml' | xargs -0 taplo fmt --check
 	git ls-files -z 'scripts/*.sh' | xargs -0 -r shellcheck
+	python3 scripts/check-no-mupdf-link.py Cargo.lock
 
 # Templates (0000-*) stay out: they hold placeholder text.
 prose:

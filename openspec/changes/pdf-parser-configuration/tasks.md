@@ -21,7 +21,7 @@ Each group ends with `make` and `make l1` green. Poppler stays until group 6 rep
 
 ## 3. The check of Cargo.lock
 
-- [ ] 3.1 Add `scripts/check-no-mupdf-link.py`. It reads `Cargo.lock` and fails when a package name starts with `mupdf` or is `fitz`, and names the package. Add it to `make lint` and to the lint job of CI. Add the tests of TC-161-09 and of the scenario "The Cargo.lock of the repository" to `scripts/tests/`. Verify: the tests pass, `make lint` passes, and the pending marker of TC-161-09 is gone.
+- [x] 3.1 Add `scripts/check-no-mupdf-link.py`. It reads `Cargo.lock` and fails when a package name starts with `mupdf` or is `fitz`, and names the package. Add it to `make lint` and to the lint job of CI. Add the tests of TC-161-09 and of the scenario "The Cargo.lock of the repository" to `scripts/tests/`. Verify: the tests pass, `make lint` passes, and the pending marker of TC-161-09 is gone.
 
 ## 4. The class ParserNotEnabled
 
