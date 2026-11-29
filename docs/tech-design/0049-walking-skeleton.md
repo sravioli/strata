@@ -67,7 +67,7 @@ Libraries:
 
 Queries are checked at run time and by L1 tests, so the build needs no database.
 
-The prototype [#100](https://github.com/sravioli/strata/issues/100) measured sqlx against tokio-postgres. The rule was: use sqlx, unless tokio-postgres is better by 20 % or more for one query shape or more, on p99 latency or on throughput. tokio-postgres was better on the tenant transaction (+115 % to +372 % throughput) and on the batch status read (+61 % to +316 %). This was true on each path, through PgBouncer too. The search and the batch insert were equal. Thus Strata uses tokio-postgres, and refinery for the migrations.
+The prototype [#100](https://github.com/sravioli/strata/issues/100) measured sqlx against tokio-postgres. The rule was: use sqlx, unless tokio-postgres is better by 20 % or more for one query shape or more, on p99 latency or on throughput. tokio-postgres was better on the tenant transaction (+115 % to +372 % throughput) and on the batch status read (+61 % to +316 %). This was true on each path, through PgBouncer too. The search and the batch insert did not change. Thus Strata uses tokio-postgres, and refinery for the migrations.
 
 **Batching rule.** Each step reads or writes its rows with one statement. Examples: the text parts of a revision go in with one `INSERT … SELECT … FROM unnest(…)`, and the batch status read is one `SELECT`. A loop of statements for single rows is not permitted.
 
@@ -258,7 +258,7 @@ The search must rank each match in the tenant. Thus its cost grows with the coun
 | Jobs that one worker runs at the same time, and extraction processes of one worker | 0005, 0007 | 2 | Two sandboxes of 1 GB on a small machine |
 | Bound on `Waiting` jobs | 0005 | 20,000 | About 2 hours of uploads at the ceiling of 10,000 each hour (ADR 0003) |
 | Start body | 0006, 0047 | `file_name` and `content_type` have 1 to 1,024 characters. `size` is an integer from 0 to 104,857,600 (100 MB). A size above 100 MB gives `413`. Each other wrong value gives `400`. The body rules of 0047 apply: no `Content-Type` gives `400`, another media type gives `415`, and a body above 16,384 bytes gives `413`. | Each route with a JSON body has the same body rules. |
-| `Retry-After` of a start at a bound | 0005, 0006 | 60 s. | The bound clears as uploads finish or expire, which takes minutes. |
+| `Retry-After` of a start at a bound | 0005, 0006 | 60 s. | |
 | Bound on revisions in `AwaitingUpload`, for all tenants | 0006 | 5,000, counted in `upload_slots` | Above the approximately 2,700 uploads that 15 minutes hold at the ceiling. Objects that are not finished then hold approximately 500 GB, when each client sends the size that it declared. The signed URL cannot limit the real size (0006), so a client can put more. |
 | Cleanup | 0005, 0006 | Each 60 s, 1,000 rows each batch | Done jobs after 24 hours, and rows of `upload_slots` after 2 hours. The cleanup of revisions in `AwaitingUpload` and of the objects of `Superseded` revisions waits for its principal ([#69](https://github.com/sravioli/strata/issues/69)). |
 | Token buckets of one API process | 0047 | 100,000, least recently used goes first | Ten buckets for each of the 10,000 accounts of C1 (ADR 0003) |

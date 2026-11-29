@@ -144,7 +144,7 @@ The API sends a message after the upload transaction commits. If the send fails,
 - The count of `Waiting` jobs has a bound that the configuration sets. An upload that finds the count at the bound gets 503 with `Retry-After`, and its transaction creates no revision and no job (Q8).
 - The bound is approximate. The API checks it at the start of an upload (ADR 0005, object storage). It creates the job at the finish, up to 15 minutes later. Two checks at the same time can also both pass. At the ceiling, approximately 2,700 uploads start in 15 minutes. The count can go above the bound by that number.
 - The count of jobs that one worker runs at the same time has a bound.
-- The maximum of `attempts` and the backoff are fixed values in the configuration.
+- The maximum of `attempts` is 5 runs, and the backoff is 30 seconds, 2 minutes, 10 minutes and 30 minutes. They are fixed values in the configuration.
 
 ### Who can read and change the table
 

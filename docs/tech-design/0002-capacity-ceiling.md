@@ -43,13 +43,13 @@ References:
 
 | ID | Quantity | Ceiling | Source |
 |---|---|---|---|
-| C0 | Registered accounts, across all tenants | 50,000 | Owner, 2026-11-18 |
-| C1 | Concurrent accounts: accounts that send requests in the peak period | 10,000, which is 20 % of C0 | Owner, 2026-11-18 |
-| C2 | Searches | 1,000 each second. This is one search for each concurrent account each 10 seconds. | Owner, 2026-11-18 |
+| C0 | Registered accounts, across all tenants | 50,000 | The owner |
+| C1 | Concurrent accounts: accounts that send requests in the peak period | 10,000, which is 20 % of C0 | The owner |
+| C2 | Searches | 1,000 each second. This is one search for each concurrent account each 10 seconds. | The owner |
 | C3 | Tenants | Each target holds for 1 tenant and for 50,000 tenants, with the same total data | Tenancy design |
-| C4 | Uploads | 10,000 each hour, which is approximately 3 each second. This is one upload for each concurrent account each hour. | Owner, 2026-11-18 |
-| C5 | Documents in the test corpus | 5,000,000 documents, which is 100 for each registered account. One tenant can hold half of all documents. | Owner, 2026-11-18 |
-| C6 | Search latency at C2 | 95 % of searches in 500 ms or less, and 99 % in 1 s or less | Owner, 2026-11-18 |
+| C4 | Uploads | 10,000 each hour, which is approximately 3 each second. This is one upload for each concurrent account each hour. | The owner |
+| C5 | Documents in the test corpus | 5,000,000 documents, which is 100 for each registered account. One tenant can hold half of all documents. | The owner |
+| C6 | Search latency at C2 | 95 % of searches in 500 ms or less, and 99 % in 1 s or less | The owner |
 
 C1 keeps a margin: a tool for organisations usually has a smaller part of its accounts in use at the same time. C2 keeps a margin too: a person usually searches less than one time each minute. The ceiling is for one deployment of Strata. A search here is one request to the search route. It can contain a lexical search, a vector search and the fusion of the two.
 

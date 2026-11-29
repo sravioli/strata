@@ -23,7 +23,7 @@ Non-goals:
 
 ## Background and references
 
-The owner position on issue [#9](https://github.com/sravioli/strata/issues/9) (2026-11-14) is: use Lean as much as possible, to guide developers and agents to the fastest correct implementation.
+The position of the owner on issue [#9](https://github.com/sravioli/strata/issues/9) is: use Lean as much as possible, to guide developers and agents to the fastest correct implementation.
 
 Spike [#8](https://github.com/sravioli/strata/issues/8) tested the route in which Charon and Aeneas translate Rust into Lean, and a proof is about the translated code. Its findings:
 

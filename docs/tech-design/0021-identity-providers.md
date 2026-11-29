@@ -13,7 +13,7 @@ In v1, Strata issues no access tokens. It verifies the access tokens of external
 
 The tenancy design ([#3](https://github.com/sravioli/strata/issues/3)) says that the tenant of a request comes only from a verified access token. It left open who issues that token. The v1 authorization design ([#4](https://github.com/sravioli/strata/issues/4)) builds the principal from the verified token. The walking skeleton ([#49](https://github.com/sravioli/strata/issues/49)) needs a token that the API accepts.
 
-The owner gave these facts on 2026-11-18:
+The owner gave these facts:
 
 - Strata must accept the tokens of several identity providers at the same time. Example: one product uses Duende IdentityServer, and a different product uses a different library.
 - A product calls Strata for a user, and the request must name that user.
@@ -164,7 +164,7 @@ The key cache is an exception to rule S1 of the capacity design (ADR 0003). A co
 
 ### Scopes
 
-v1 has no scopes. The owner fixed this rule on 2026-11-20 for the later design:
+v1 has no scopes. The later design follows this rule:
 
 - An action is allowed only if the rights of the account allow it and the scopes of the token allow it.
 - Thus the scopes of a token can only make the rights smaller. A token can never have more rights than its account.

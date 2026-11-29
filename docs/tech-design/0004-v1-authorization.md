@@ -244,7 +244,7 @@ Test cases TC-4-05 and TC-4-06 stay `pending` for vector search and fusion until
 
 **A check after the query.** The code reads rows and then removes the rows that the account cannot see. This breaks counts and page sizes, and it is slow for vector search. Thus the scope goes into the query.
 
-**Roles in v1.** Examples are a read-only account and a tenant administrator. No product needs roles in v1. They can go in the same decision function later.
+**Roles in v1.** Examples are a read-only account and a tenant administrator. Roles are not a requirement of v1. They can go in the same decision function later.
 
 If Strata does not do this, v1 works the same for a client. The cost comes in M4.
 
