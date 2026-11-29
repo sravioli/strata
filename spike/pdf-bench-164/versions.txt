@@ -13,3 +13,17 @@
 | pdfjs-dist | 6.5.438 | npm, install scripts off | - |
 | Node.js | v26.13.1 | the system package (Arch) | - |
 | xpdf pdftotext | 4.06 | xpdf-4.06.tar.gz, built here | 1c38f527c46caee0f712386d42a885b96a31ed9ce11904e872559859894d137e |
+
+## Invocation of each engine (fixed on 2026-11-29, before phase 2)
+
+The options do not change after scores exist. A bug in a wrapper is fixed from the documentation of the engine, and the fix is logged here.
+
+| Engine | Invocation |
+|---|---|
+| Poppler | `pdftotext -q -enc UTF-8 -eol unix - -`, the arguments of `strata-extract` |
+| PDFium | `engines/src/bin/pdfium_text.rs`: `FPDFText` through `PdfPageText::all()` for each page |
+| MuPDF | `mutool draw -q -F text -o - /in.pdf` |
+| pdf_oxide | `engines/src/bin/oxide_text.rs`: `PdfDocument::from_bytes`, `extract_text(page)` with the default profile |
+| PDFBox | `engines/java/PdfboxText.java`: `PDFTextStripper` with `setSortByPosition(false)`, the default of PDFBox |
+| pdf.js | `engines/pdfjs_text.mjs`: `getTextContent()`, the items joined with no separator, a newline where `hasEOL` |
+| xpdf | `pdftotext -q -enc UTF-8 -eol unix /in.pdf -` |

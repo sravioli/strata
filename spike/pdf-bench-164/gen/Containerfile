@@ -1,0 +1,17 @@
+# The producers of corpus v2 (#164). It makes PDF files and their known text. No engine under test
+# runs here, except pdftoppm of Poppler for the contact sheets of the pilot (not a measure).
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      python3 python3-venv ca-certificates ghostscript qpdf poppler-utils img2pdf \
+      chromium libreoffice-writer-nogui \
+      texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended \
+      texlive-xetex texlive-luatex texlive-lang-arabic texlive-lang-cjk texlive-lang-cyrillic \
+      texlive-lang-greek texlive-lang-other lmodern cm-super-minimal \
+      ocrmypdf tesseract-ocr-eng \
+      fonts-noto-core fonts-noto-cjk fonts-noto-ui-core fonts-linuxlibertine fonts-dejavu-core \
+      fonts-dejavu-extra \
+    && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /venv && /venv/bin/pip install --no-cache-dir \
+      weasyprint==66.0 reportlab==4.4.4 pikepdf==9.11.0 typst==0.13.7 pillow==11.3.0
+ENV PATH=/venv/bin:$PATH HOME=/tmp
+WORKDIR /gen
