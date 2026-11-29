@@ -67,16 +67,40 @@ pub fn detect(bytes: &[u8]) -> Format {
     }
 }
 
-/// The JSON document of 0049 for the text of `pdftotext`. `pdftotext` ends each page with a form
-/// feed. A page with no text gets no block, so a PDF with no text gives an empty list. The text
-/// loses each NUL character, because PostgreSQL cannot store it in a `text` value.
+/// The text of one page, the same for each parser (0161): a soft hyphen at the end of a line goes
+/// with its line break, so the two parts of the word join. Each other soft hyphen and each bidi
+/// control goes. Each other control character but newline and tab becomes a space, so two words
+/// stay apart. NUL is one of them: PostgreSQL cannot store it in a `text` value.
+pub fn clean(page: &str) -> String {
+    let joined = page
+        .replace("\u{ad}\r\n", "")
+        .replace("\u{ad}\n", "")
+        .replace("\u{ad}\r", "");
+    joined
+        .chars()
+        .filter_map(|c| match c {
+            '\u{ad}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}' => None,
+            '\n' | '\t' => Some(c),
+            // `is_control` is the category Cc: U+0000 to U+001F and U+007F to U+009F.
+            c if c.is_control() => Some(' '),
+            c => Some(c),
+        })
+        .collect()
+}
+
+/// The JSON document of 0049 for the text of a parser. Each parser ends each page with a form
+/// feed. A page with no text gets no block, so a PDF with no text gives an empty list.
 pub fn pdf_document(text: &str) -> serde_json::Value {
     let pages = text.matches('\u{c}').count();
     let blocks: Vec<_> = text
         .split('\u{c}')
         .take(pages)
         .enumerate()
-        .map(|(i, page)| (i, page.replace('\0', "")))
+        .map(|(i, page)| (i, clean(page)))
         .filter(|(_, page)| !page.trim().is_empty())
         .map(|(i, page)| serde_json::json!({"kind": "page", "index": i + 1, "text": page.trim()}))
         .collect();
@@ -171,12 +195,47 @@ mod tests {
     }
 
     #[test]
-    fn a_text_loses_its_nul_characters() {
+    fn a_nul_becomes_a_space() {
         let document = pdf_document("a\0b\u{c}\0\u{c}");
         assert_eq!(
             document["blocks"],
-            serde_json::json!([{"kind": "page", "index": 1, "text": "ab"}])
+            serde_json::json!([{"kind": "page", "index": 1, "text": "a b"}])
         );
+    }
+
+    #[test]
+    fn a_soft_hyphen_at_the_end_of_a_line_joins_the_word() {
+        assert_eq!(clean("exam\u{ad}\nple text"), "example text");
+        assert_eq!(clean("exam\u{ad}\r\nple"), "example");
+    }
+
+    #[test]
+    fn each_other_soft_hyphen_and_each_bidi_control_goes() {
+        assert_eq!(
+            clean("co\u{ad}op \u{200f}abc\u{2066}def\u{2069}"),
+            "coop abcdef"
+        );
+        let bidi = "\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}";
+        assert_eq!(clean(&format!("a{bidi}b")), "ab");
+    }
+
+    #[test]
+    fn a_control_character_becomes_a_space() {
+        assert_eq!(
+            clean("one\u{0}two\rthree\u{1b}four\u{85}five\nsix\tseven\u{7f}end"),
+            "one two three four five\nsix\tseven end"
+        );
+        for c in (0u32..0x20).chain(0x7f..0xa0) {
+            let c = char::from_u32(c).unwrap();
+            let want = if c == '\n' || c == '\t' { c } else { ' ' };
+            assert_eq!(clean(&c.to_string()), want.to_string(), "{:?}", c);
+        }
+    }
+
+    #[test]
+    fn text_with_none_of_them_stays_equal() {
+        let text = "Latin text, 42 digits!\nعربي نص\tעברית (quote) \u{a0}café\u{2010}naïve";
+        assert_eq!(clean(text), text);
     }
 
     #[test]

@@ -17,7 +17,7 @@ Each group ends with `make` and `make l1` green. Poppler stays until group 6 rep
 
 ## 2. clean
 
-- [ ] 2.1 Add `clean` to `crates/strata-extract/src/lib.rs` as a pure function, with the steps of the requirements "Soft hyphens go" and "Bidi controls and control characters go". Use it in `pdf_document` on each page, in place of the removal of NUL. Change the test `a_text_loses_its_nul_characters`: a NUL now becomes a space. Add L0 tests for each scenario of `clean` in the `pdf-parser` spec. Verify: `cargo test -p strata-extract` passes.
+- [x] 2.1 Add `clean` to `crates/strata-extract/src/lib.rs` as a pure function, with the steps of the requirements "Soft hyphens go" and "Bidi controls and control characters go". Use it in `pdf_document` on each page, in place of the removal of NUL. Change the test `a_text_loses_its_nul_characters`: a NUL now becomes a space. Add L0 tests for each scenario of `clean` in the `pdf-parser` spec. Verify: `cargo test -p strata-extract` passes.
 
 ## 3. The check of Cargo.lock
 
