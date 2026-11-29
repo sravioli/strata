@@ -12,6 +12,7 @@ REQ := .github/requirements
 LINTERS := .github/linters
 BIN := $(TOOLS)/bin
 AENEAS := $(TOOLS)/aeneas
+PDFBOX_CLASS := $(TOOLS)/pdfbox/classes/PdfboxText.class
 export PATH := $(BIN):$(AENEAS):$(TOOLS)/venv/bin:$(TOOLS)/npm/node_modules/.bin:$(PATH)
 
 # The range of `make commits`. CI sets it to the commits of the pull request.
@@ -28,9 +29,9 @@ export COMPOSE
 check: lint prose test-cases rust
 
 # Toolchains that manage themselves stay out of .tools/: setup only checks for them.
-setup: tools $(BIN)/cargo-llvm-cov $(BIN)/cargo-deny $(BIN)/cog $(BIN)/betterleaks $(BIN)/nsjail $(AENEAS)/charon
+setup: tools $(BIN)/cargo-llvm-cov $(BIN)/cargo-deny $(BIN)/cog $(BIN)/betterleaks $(BIN)/nsjail $(AENEAS)/charon $(PDFBOX_CLASS)
 	@for c in cargo rustup; do command -v $$c >/dev/null || { echo "missing: $$c (make check needs it)" >&2; exit 1; }; done
-	@for t in verify:lake l1:$(firstword $(COMPOSE)) rust:pdftotext sql:psql; do command -v $${t#*:} >/dev/null || echo "warning: no $${t#*:}, so make $${t%%:*} cannot run"; done
+	@for t in verify:lake l1:$(firstword $(COMPOSE)) rust:pdftotext rust:mutool sql:psql; do command -v $${t#*:} >/dev/null || echo "warning: no $${t#*:}, so make $${t%%:*} cannot run"; done
 	@echo "setup ok"
 
 # The pinned lint and SQL tools (hashes in $(REQ)). Reinstalls when a pin changes.
@@ -50,6 +51,15 @@ $(BIN)/nsjail: $(REQ)/tools.env scripts/install-nsjail.sh
 	@for c in g++ make pkg-config bison flex protoc; do command -v $$c >/dev/null || echo "warning: no $$c, so the build of nsjail can fail" >&2; done
 	@pkg-config --exists protobuf libnl-route-3.0 || echo "warning: no protobuf or libnl-route-3.0 headers, so the build of nsjail can fail" >&2
 	scripts/install-nsjail.sh $(BIN)
+
+# The pinned PDF parsers of tech design 0161: the JRE, the JDK of the build, PDFBox and PDFium.
+$(TOOLS)/jre/bin/java: $(REQ)/tools.env scripts/install-parsers.sh
+	scripts/install-parsers.sh $(TOOLS)
+	touch $@
+
+# The class of PDFBox for `robust`, compiled by the pinned JDK for the pinned JRE.
+$(PDFBOX_CLASS): java/PdfboxText.java $(TOOLS)/jre/bin/java
+	$(TOOLS)/jdk/bin/javac --release 21 -Xlint:all -Werror -cp $(TOOLS)/pdfbox/pdfbox-app.jar -d $(TOOLS)/pdfbox/classes $<
 
 # The pinned release binaries (URL and SHA-256 in $(REQ)/tools.env).
 $(BIN)/%: $(REQ)/tools.env scripts/install-tool.sh
