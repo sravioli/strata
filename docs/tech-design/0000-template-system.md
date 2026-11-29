@@ -73,3 +73,7 @@ Levels and rules are in `docs/agents/testing.md`. Say in one line what the L0 te
 
 - What must the owner answer before this design can be accepted?
 - What is expected to be resolved during implementation?
+
+## Changelog
+
+- {YYYY-MM-DD}: {a short, accurate phrase about the edit} (#{issue}, [diff]({link to the change of this file in the pull request})). See `docs/agents/decision-workflow.md`.

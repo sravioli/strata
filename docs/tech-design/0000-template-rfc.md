@@ -98,3 +98,7 @@ How other systems solve this, good and bad, and any papers or posts worth readin
 ## Future possibilities
 
 Natural extensions of this design. Being listed here is not a reason to accept it.
+
+## Changelog
+
+- {YYYY-MM-DD}: {a short, accurate phrase about the edit} (#{issue}, [diff]({link to the change of this file in the pull request})). See `docs/agents/decision-workflow.md`.
