@@ -11,11 +11,15 @@ Tech design 0007 supports two PDF parsers: Poppler (`accurate`) and PDFium (`fas
 
 Goals: add `robust` (MuPDF) to `pdf_parser`. Keep `accurate` as the default. Make the text from the three parsers equal in the ways that search needs.
 
-Non-goals: a fallback to a second parser when the first one fails ([#162](https://github.com/sravioli/strata/issues/162)), a global or per-tenant setting, and a new extraction of an old revision ([#77](https://github.com/sravioli/strata/issues/77)).
+Non-goals:
+
+- A fallback to a second parser when the first one fails ([#162](https://github.com/sravioli/strata/issues/162)).
+- A global or per-tenant setting.
+- A new extraction of an old revision ([#77](https://github.com/sravioli/strata/issues/77)).
 
 ## Background and references
 
-Owner decision on 2026-11-27: Poppler stays the default. The owner decided on 2026-11-29: Strata supports all three parsers, the user selects one with a setting, and the setting does not name the engine. On 2026-11-29 the owner also confirmed the value `robust` and the scope "each upload".
+Owner decision on 2026-11-27: Poppler stays the default. The owner decided on 2026-11-29: Strata supports all three parsers, the user selects one with a setting, and the setting does not name the engine. On 2026-11-29 the owner also chose the value `robust` and the scope "each upload".
 
 The findings of #104 are in [the comment on #104](https://github.com/sravioli/strata/issues/104#issuecomment-7238968765). The branch `spike/104-pdf-extractor-bench` holds the benchmark. It is not merged. Real-PDF scores in it are agreement between the tools, not accuracy. Podman limits stood in for nsjail. The corpus has no OCR, encrypted or hostile file.
 
@@ -51,7 +55,7 @@ The benchmark ran PDFium through Python, and its wall time includes about 35 ms 
 
 The scope does not change. The start of an upload (ADR 0005) has the optional field `pdf_parser`. The revision holds the value. The worker reads it and gives it to the extraction process. Strata ignores the field for formats that are not PDF. A value that is not one of the three gets a `400` response.
 
-`strata-extract` gets one function, `clean`, that all three parsers use. It removes the bidi controls (U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069), the control characters other than newline, tab and form feed, and the soft hyphen (U+00AD). It runs on the text of each parser before `strata-extract` writes the blocks. One function for all parsers keeps the text equal in the ways of the requirement. It does not change the words.
+`strata-extract` gets one function, `clean`, that all three parsers use. It removes three things. The first is the bidi controls (U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069). The second is the control characters other than newline, tab and form feed. The third is the soft hyphen (U+00AD). It runs on the text of each parser before `strata-extract` writes the blocks. One function for all parsers keeps the text equal in the ways of the requirement. It does not change the words.
 
 The sandbox does not change. The three parsers run under E1 to E3 of 0007. The worker image gets the program `mutool` (the package `mupdf-tools`) and the licence text and source offer of MuPDF.
 
@@ -61,7 +65,7 @@ MuPDF is AGPL-3.0. Strata starts `mutool` as a separate program and does not lin
 
 A global setting, or one setting for each tenant. This sets the parser for all uploads of the scope. A tenant with mixed documents cannot choose the better parser for each one. 0007 already scopes the choice to the upload. The owner chose "each upload" on 2026-11-29.
 
-Values that name the engine (`poppler`, `pdfium`, `mupdf`). The owner rejected this on 2026-11-29. A value that names an engine breaks the contract of the API if Strata replaces the engine, and it tells the tenant a fact that the tenant does not need.
+Values that name the engine (`poppler`, `pdfium`, `mupdf`). The owner rejected this on 2026-11-29. If Strata replaces the engine, a value that names it breaks the contract of the API. It also tells the tenant a fact that the tenant does not need.
 
 Fix the weak points of Poppler in `strata-extract`, for example the reading order of columns. This is a large change in parser logic. Rejected.
 
@@ -77,11 +81,11 @@ The worker image gets `mutool` and the licence text of MuPDF. The image is large
 
 ### Security and tenant isolation
 
-MuPDF is a new parser on untrusted input. It runs in the same sandbox as the other parsers, with the same limits, and the worker checks its output as for the other parsers (E1, E2, E6). An exploit of `mutool` reaches the file that it reads and no other file. The hostile corpus of [#48](https://github.com/sravioli/strata/issues/48) runs each PDF entry three times, one for each value. The value of `pdf_parser` is a closed list. The API rejects any other value.
+MuPDF is a new parser on untrusted input. It runs in the same sandbox and has the same limits as the other parsers. The worker checks its output in the same way (E1, E2, E6). An exploit of `mutool` reaches the file that it reads and no other file. The hostile corpus of [#48](https://github.com/sravioli/strata/issues/48) runs each PDF entry three times, one for each value. The value of `pdf_parser` is a closed list. The API rejects any other value.
 
 ### Data and migration
 
-The revision holds `pdf_parser` (0007). The skeleton does not have the column yet (0049). When the column arrives, its check lists the three values, and no later migration is needed. Old rows are valid. Old and new code run side by side: old code rejects `robust`, so deploy the new code on the worker and API together or in the order above.
+The revision holds `pdf_parser` (0007). The skeleton does not have the column yet (0049). When the column arrives, its check lists the three values, and no later migration is needed. Old rows are valid. Old code rejects `robust`. Thus deploy the new code in the order above.
 
 ### Developer
 
@@ -104,7 +108,7 @@ L0 covers `clean`: the removal of each class of character, and text with none of
 For the owner:
 
 - Is it right that `clean` removes the soft hyphen? It joins a word that a line break splits, so search finds it. If the owner prefers to keep the soft hyphen, search misses such a word.
-- Does the owner accept the note on the AGPL of MuPDF: a separate program, no changes, the licence text and a source offer in the image?
+- Does the owner accept this position on the AGPL of MuPDF? It is a separate program with no changes, and the image holds the licence text and a source offer.
 
 For the implementation:
 
