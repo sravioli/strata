@@ -38,3 +38,7 @@ The decision has these parts:
 * Bad, because `make web` starts up to 1.5 GiB more of containers.
 * Bad, because the browser test runs only locally until Keycloak runs in CI ([#141](https://github.com/sravioli/strata/issues/141)).
 * Bad, because a hosted demonstration needs its own design ([#142](https://github.com/sravioli/strata/issues/142)).
+
+## Changelog
+
+* 2026-11-25: Created (#65, [diff](https://github.com/sravioli/strata/pull/143/files#diff-060bcb9f8366b8fb88b7e6f16487a15fc1f1da42d65baf468c2411357d530dea)).

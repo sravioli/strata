@@ -24,7 +24,7 @@ Non-goals:
 
 ## Background and references
 
-Issue [#5](https://github.com/sravioli/strata/issues/5) lists an earlier proposal with four mechanisms: a transactional outbox, a dispatcher, Azure Service Bus, and an inbox table to remove duplicate messages. All four exist because the queue is outside the database. The owner said that Service Bus is not a constraint, and that Strata can support more than one bus (map [#1](https://github.com/sravioli/strata/issues/1)).
+Issue [#5](https://github.com/sravioli/strata/issues/5) lists a proposal with four mechanisms: a transactional outbox, a dispatcher, Azure Service Bus, and an inbox table to remove duplicate messages. All four exist because the queue is outside the database. Service Bus is not a constraint, and Strata can support more than one bus (map [#1](https://github.com/sravioli/strata/issues/1)).
 
 The tenancy design ([#3](https://github.com/sravioli/strata/issues/3), ADR 0001) names the job queue as a global table. A global table has no row-level security and must not hold tenant content. It can hold identifiers and state. A worker claims a job, reads its `tenant_id`, then opens a tenant transaction for that tenant.
 
@@ -71,7 +71,7 @@ One global table, `jobs`. Each row is one job. A row holds only these fields:
 |---|---|
 | `job_id` | The identifier of the job |
 | `tenant_id` | The tenant that the job is for |
-| `kind` | The kind of job: `ProcessDocument`, and `RemoveFiles` of 0006 ([#69](https://github.com/sravioli/strata/issues/69)). Amended on 2026-11-21 ([#49](https://github.com/sravioli/strata/issues/49)): before, v1 had one kind. |
+| `kind` | The kind of job: `ProcessDocument`, and `RemoveFiles` of 0006 ([#69](https://github.com/sravioli/strata/issues/69)). |
 | `target` | The identifiers that the job works on, for example the document and the revision number |
 | `state` | `Waiting`, `Running`, `Parked` or `Done` |
 | `attempts` | The count of runs that started |
@@ -79,7 +79,7 @@ One global table, `jobs`. Each row is one job. A row holds only these fields:
 | `lease_until` | For a `Running` job: the time when the lease expires |
 | `lease_token` | For a `Running` job: a new random value at each claim. Only the worker that has this value can renew the lease or end the job. |
 | `ended_at` | For a `Done` job: the time when it ended |
-| `last_error` | An error class from a fixed list: `NoError`, `TenantNotActive`, `LeaseExpired` or `JobFailed`. Never an error text. The class of a failed extraction goes to the revision (0007). Amended on 2026-11-21 ([#49](https://github.com/sravioli/strata/issues/49)): before, the example was `ExtractionTimeout`. |
+| `last_error` | An error class from a fixed list: `NoError`, `TenantNotActive`, `LeaseExpired` or `JobFailed`. Never an error text. The class of a failed extraction goes to the revision (0007). |
 
 `last_error` is a class, not a text, because an error text can contain tenant content, for example a line of a document. The worker writes the full error to the log of the tenant transaction. Issue [#7](https://github.com/sravioli/strata/issues/7) decides where extraction errors go.
 
@@ -109,7 +109,7 @@ A job that ends with success becomes `Done` in the transaction that writes its r
 ```
 
 1. **Create.** The upload transaction inserts the revision and its job together. If the transaction rolls back, no job exists (Q1).
-2. **Claim.** A worker selects one job with `FOR UPDATE SKIP LOCKED`: a `Waiting` job with `run_after` in the past, or a `Running` job with `lease_until` in the past. Two workers never get the same row (Q2). For a `Running` job, the worker first gives `LeaseExpired` to the job state function. It continues with the claim only if the job is then `Waiting`. No separate task looks for expired leases. In the same transaction, the worker sets the tenant context of the job and reads the tenant status. This is the identity transaction of the v1 authorization design. Then the worker gives the decision to the job state function. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): before, no step gave `LeaseExpired`, and the claim read the tenant status with no tenant context.
+2. **Claim.** A worker selects one job with `FOR UPDATE SKIP LOCKED`: a `Waiting` job with `run_after` in the past, or a `Running` job with `lease_until` in the past. Two workers never get the same row (Q2). For a `Running` job, the worker first gives `LeaseExpired` to the job state function. It continues with the claim only if the job is then `Waiting`. No separate task looks for expired leases. In the same transaction, the worker sets the tenant context of the job and reads the tenant status. This is the identity transaction of the v1 authorization design. Then the worker gives the decision to the job state function.
 3. **Run.** If the tenant is active, the job becomes `Running`, `attempts` increases by one, and `lease_until` is set. The worker opens a tenant transaction for the tenant of the job and does the work. While it works, it renews the lease at intervals.
 4. **End with success.** The worker writes the result and sets the job to `Done` in one transaction.
 5. **End with failure.** If `attempts` is less than the maximum, the job becomes `Waiting` with a later `run_after` (a backoff). If `attempts` is at the maximum, the job becomes `Parked` with its error class (Q5).
@@ -123,7 +123,7 @@ After the operator sets the tenant to active again, the operator requeues the pa
 
 A job that already runs when its tenant becomes not active continues to its end (ADR 0002).
 
-This answers the question of ADR 0002: the job stops and waits for an operator. The owner decided this on 2026-11-18.
+This answers the question of ADR 0002: the job stops and waits for an operator.
 
 ### Duplicate runs
 
@@ -135,14 +135,14 @@ Strata does not need an inbox table, because the job and its result are in the s
 
 In v1 each worker asks the database for a job at an interval, for example each second. When it finds no job, it waits longer, up to a maximum. At the ceiling of ADR 0003 this costs one small query each second for each worker.
 
-v1 has no message bus. The owner decided on 2026-11-18 that a later version must be able to add one (Q10). The worker has one point where it waits for work. In v1 a timer ends the wait. A later version can also end the wait when a message comes from a bus, or from PostgreSQL `LISTEN` and `NOTIFY`. A message only makes a worker ask sooner. The job table stays the only source of truth, so a lost or repeated message changes no result (Q9). Thus Strata can support more than one bus, and a bus adds no correctness risk.
+v1 has no message bus. A later version must be able to add one (Q10). The worker has one point where it waits for work. In v1 a timer ends the wait. A later version can also end the wait when a message comes from a bus, or from PostgreSQL `LISTEN` and `NOTIFY`. A message only makes a worker ask sooner. The job table stays the only source of truth, so a lost or repeated message changes no result (Q9). Thus Strata can support more than one bus, and a bus adds no correctness risk.
 
 The API sends a message after the upload transaction commits. If the send fails, the timer finds the job. The design for clients that must learn that a document is ready (M1) is a good place to choose the bus.
 
 ### Bounds
 
 - The count of `Waiting` jobs has a bound that the configuration sets. An upload that finds the count at the bound gets 503 with `Retry-After`, and its transaction creates no revision and no job (Q8).
-- The bound is approximate. The API checks it at the start of an upload (ADR 0005, object storage). It creates the job at the finish, up to 15 minutes later. Two checks at the same time can also both pass. At the ceiling, approximately 2,700 uploads start in 15 minutes. The count can go above the bound by that number. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): this design now says that the bound is approximate.
+- The bound is approximate. The API checks it at the start of an upload (ADR 0005, object storage). It creates the job at the finish, up to 15 minutes later. Two checks at the same time can also both pass. At the ceiling, approximately 2,700 uploads start in 15 minutes. The count can go above the bound by that number.
 - The count of jobs that one worker runs at the same time has a bound.
 - The maximum of `attempts` and the backoff are fixed values in the configuration.
 
@@ -166,13 +166,13 @@ A pure function in the core crate, `job_step(job, event, now)`, gives the next s
 
 **An outbox and Azure Service Bus, as in the earlier proposal.** The bus gives ready-made dead-letter tools and a signal for autoscaling. But the job then exists in two places, and Strata needs an outbox, a dispatcher and an inbox to keep the two in agreement. Each mechanism is more code to test, and the only Rust crate for Service Bus is not official and had no release since October 2024. With the job in PostgreSQL, a bus can come later as a signal only.
 
-**A job of a tenant that is not active waits in a `Held` state.** The operator command that sets the tenant to active then releases the jobs, with no step by hand. But it adds a state and a rule to the operator command. The owner chose `Parked` on 2026-11-18, so that an operator decides about each job.
+**A job of a tenant that is not active waits in a `Held` state.** The operator command that sets the tenant to active then releases the jobs, with no step by hand. But it adds a state and a rule to the operator command. With `Parked`, an operator decides about each job.
 
 **A job of a tenant that is not active waits with a later `run_after`.** This needs no new state. But a worker then claims and releases the job at each interval for as long as the tenant is not active. That is work with no result.
 
-**Remove a job at once when it ends with success.** Graphile Worker and Que do this. The table is then smallest. But an operator must then search the log to see when a revision was processed. Many queue libraries on PostgreSQL, for example River and GoodJob, keep ended jobs for a period. The owner chose 24 hours on 2026-11-18.
+**Remove a job at once when it ends with success.** Graphile Worker and Que do this. The table is then smallest. But an operator must then search the log to see when a revision was processed. Many queue libraries on PostgreSQL, for example River and GoodJob, keep ended jobs for a period. Strata keeps them for 24 hours.
 
-**A message bus in v1.** A bus wakes a worker in milliseconds, not in approximately one second. But it adds a service, a test container and its cost, and the Rust crate for Azure Service Bus is not official. The target of 5 minutes does not need the faster wake. The owner decided that v1 has no bus, and that a later version must be able to add one.
+**A message bus in v1.** A bus wakes a worker in milliseconds, not in approximately one second. But it adds a service, a test container and its cost, and the Rust crate for Azure Service Bus is not official. The target of 5 minutes does not need the faster wake.
 
 **`LISTEN` and `NOTIFY` in v1.** This wakes a worker at once. But `LISTEN` needs a session connection, and the pooler of ADR 0001 is in transaction mode. A worker then needs a second, direct connection. At 3 jobs each second, an interval of one second is enough to meet the 5-minute target.
 
@@ -242,7 +242,7 @@ L0: unit tests cover each row of `job_step` for each state and each event.
 | TC-5-05 | L1 | Given a `Waiting` job of a tenant that is not active. When a worker claims it. Then the job is `Parked` with `TenantNotActive`, and `attempts` does not change. When the operator sets the tenant to active and requeues the parked jobs of the tenant. Then the job is `Waiting`, and a worker runs it. | sravioli, 2026-11-18 | pending |
 | TC-5-06 | L1 | Given a count of `Waiting` jobs at the bound. When a client uploads a document. Then the API answers 503 with `Retry-After`, and no revision and no job exist for the upload. | sravioli, 2026-11-18 | pending |
 | TC-5-07 | L1 | Given a `Parked` job. When the operator requeues it. Then the job is `Waiting` with `attempts` at zero, and a worker runs it. | sravioli, 2026-11-18 | pending |
-| TC-5-08 | L1 | Given the database role of the API. When it reads a column of `jobs` other than `state`. Then the database refuses the read. When it counts the `Waiting` jobs. Then the count agrees with the table. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)). | sravioli, 2026-11-18 | pending |
+| TC-5-08 | L1 | Given the database role of the API. When it reads a column of `jobs` other than `state`. Then the database refuses the read. When it counts the `Waiting` jobs. Then the count agrees with the table. | sravioli, 2026-11-18 | pending |
 | TC-5-09 | L1 | Given a job that ends with success. When a worker runs the same job a second time. Then the state of the revision and of its index does not change. | sravioli, 2026-11-18 | pending |
 | TC-5-10 | L1 | Given a `Done` job that ended 23 hours ago and one that ended 25 hours ago. When the cleanup task runs. Then the first job stays and the second job is removed. | sravioli, 2026-11-18 | pending |
 | TC-5-11 | L1 | Given a worker that waits for work, and a source of messages that loses some messages and repeats others. When clients upload documents. Then each job runs, and the result is the same as with no messages. | sravioli, 2026-11-18 | pending |
@@ -250,13 +250,6 @@ L0: unit tests cover each row of `job_step` for each state and each event.
 The L3 target for the queue is TC-2-04 of ADR 0003.
 
 ## Unresolved questions
-
-The owner answered on 2026-11-18:
-
-- A job of a tenant that is not active becomes `Parked`.
-- The maximum of attempts is 5 runs, with a backoff of 30 seconds, 2 minutes, 10 minutes and 30 minutes.
-- A `Done` job stays for 24 hours.
-- v1 has no message bus. A later version must be able to add one.
 
 Implementation resolves these points:
 
@@ -270,3 +263,10 @@ These questions belong to later designs:
 - The steps inside `ProcessDocument`, and where extraction errors go ([#7](https://github.com/sravioli/strata/issues/7)).
 - Which bus wakes workers, and when Strata adds it ([#68](https://github.com/sravioli/strata/issues/68)).
 - New kinds of jobs, for example the removal of stored files ([#6](https://github.com/sravioli/strata/issues/6), [#69](https://github.com/sravioli/strata/issues/69)).
+
+## Changelog
+
+- 2026-11-18: Created (#5, [diff](https://github.com/sravioli/strata/pull/24/files#diff-734d31c630f87a6f2afa95770011f9072091144e46efe907d1c2ff137f8b0a0c)).
+- 2026-11-21: Linked each deferred item to its issue (#84, [diff](https://github.com/sravioli/strata/pull/84/files#diff-734d31c630f87a6f2afa95770011f9072091144e46efe907d1c2ff137f8b0a0c)).
+- 2026-11-21: Let the claim give `LeaseExpired` and read the tenant status in the tenant context, and made the bound on `Waiting` jobs approximate (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-734d31c630f87a6f2afa95770011f9072091144e46efe907d1c2ff137f8b0a0c)).
+- 2026-11-21: Added the job kind `RemoveFiles`, and moved the class of an extraction to the revision (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-734d31c630f87a6f2afa95770011f9072091144e46efe907d1c2ff137f8b0a0c)).

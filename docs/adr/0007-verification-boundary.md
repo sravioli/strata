@@ -52,3 +52,7 @@ The decision has these parts:
 * Bad, because four pins move together, and an upgrade can break proofs.
 * Bad, because the proved subset excludes collections, so some core logic is only tested.
 * Not decided: the layout of the Lean project, and the cache of Mathlib in CI. Also route 3 for search (M2), and the revision lifecycle with several revisions.
+
+## Changelog
+
+* 2026-11-19: Created (#9, [diff](https://github.com/sravioli/strata/pull/28/files#diff-c6021523c3afba9e9a3ca3cece3cd51fb7e6d6cb56511c880a0f169a2aa86688)).

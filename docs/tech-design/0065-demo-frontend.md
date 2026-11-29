@@ -37,7 +37,7 @@ Non-goals:
 
 ## Requirements
 
-The owner decided these points in #65 on 2026-11-25:
+The requirements of the site:
 
 1. **Scope.** The site covers each feature that the API has now: upload, status and search, for two tenants. More pages come when the API gets more features.
 2. **Local only** for now.
@@ -123,19 +123,19 @@ Locally, `strata api` runs with `STRATA_CORS_ORIGINS=http://localhost:4321` (see
 
 ## Alternatives considered
 
-**Tokens from `strata-dev`.** A small endpoint of `strata-dev` could give a token for any tenant and `sub`. It needs no Keycloak and no new container. But then the site would not test the real case. The real case is a sign-in, an RS256 key of a real provider, the claims of a mapper and a renewal. The owner chose a real issuer (decision 3). `strata-dev` stays for the tests.
+**Tokens from `strata-dev`.** A small endpoint of `strata-dev` could give a token for any tenant and `sub`. It needs no Keycloak and no new container. But then the site would not test the real case. The real case is a sign-in, an RS256 key of a real provider, the claims of a mapper and a renewal. `strata-dev` stays for the tests.
 
 **Other OIDC providers.** Zitadel puts the ID of the organization in the token as a string, which fits the tenant claim with no mapper. But its setup is harder to script and fewer people know it. Authentik needs Python property mappings for a custom claim. Dex cannot add a custom tenant claim. Keycloak is the most common provider, and a realm file makes it the same at each start. Keycloak Organizations puts the organization in the token as an object or a list, not a string. That needs a change to the claim rules of the API, so the design uses a user attribute.
 
-**A backend for the frontend.** An Astro server endpoint could hold the token in an `HttpOnly` cookie and send each call to the API. That protects the token better from injected scripts. But the site would then be a server, and the browser would not call the API, so CORS would not be tested. The owner chose the code flow in the browser (decision 7).
+**A backend for the frontend.** An Astro server endpoint could hold the token in an `HttpOnly` cookie and send each call to the API. That protects the token better from injected scripts. But the site would then be a server, and the browser would not call the API, so CORS would not be tested.
 
-**A proxy in the dev server instead of CORS.** The Astro dev server could send `/v1` and the PUT to Garage from its own origin. That needs no change to the API. But the site must then change the host of the signed URL, and the proxy must send the `Host` header that the signature covers. A deployed browser client needs CORS anyway. The owner chose real CORS (decision 8).
+**A proxy in the dev server instead of CORS.** The Astro dev server could send `/v1` and the PUT to Garage from its own origin. That needs no change to the API. But the site must then change the host of the signed URL, and the proxy must send the `Host` header that the signature covers. A deployed browser client needs CORS anyway.
 
-**Keycloak data in our PostgreSQL, or Keycloak in production mode.** With persisted data, `--import-realm` skips the realm, so a change to the realm file has no effect until a person deletes the realm by hand. It also adds a database and a role for Keycloak to `dev/roles.sql`, which `make sql` checks. Production mode (`start`) also needs a build step, a strict hostname and http enabled on purpose. None of these changes what Strata sees: the token and the JWKS. The owner chose `start-dev` with no volume (decision 15).
+**Keycloak data in our PostgreSQL, or Keycloak in production mode.** With persisted data, `--import-realm` skips the realm, so a change to the realm file has no effect until a person deletes the realm by hand. It also adds a database and a role for Keycloak to `dev/roles.sql`, which `make sql` checks. Production mode (`start`) also needs a build step, a strict hostname and http enabled on purpose. None of these changes what Strata sees: the token and the JWKS.
 
 **A list route in the API now.** The page `/documents` could read the documents of the tenant from the API. But the route needs its own design: paging, and which documents a caller can list. It is a separate issue. The site uses `localStorage` until then (decision 16).
 
-**A plain HTML file instead of Astro.** One HTML file with inline JS needs no Node build. But it becomes hard to read after some pages, and the site will grow. The owner chose Astro (decision 4).
+**A plain HTML file instead of Astro.** One HTML file with inline JS needs no Node build. But it becomes hard to read after some pages, and the site will grow.
 
 ## Proof obligations
 
@@ -186,13 +186,13 @@ L0 tests cover the parse of `STRATA_CORS_ORIGINS`: each kind of bad item, and a 
 | TC-65-04 | L1 | Given the same setting. When an account of the allowed origin reads the status of a revision that is not final. Then the answer has `Retry-After` and `Access-Control-Expose-Headers` that names `retry-after`. | sravioli, 2026-11-25 | pending |
 | TC-65-05 | L1 | Given `STRATA_CORS_ORIGINS` holds `*`, `http://localhost:4321/`, `http://localhost:4321/app`, `localhost:4321` or `ftp://localhost`. When `strata api` starts. Then it stops with a message that names `STRATA_CORS_ORIGINS`. | sravioli, 2026-11-25 | pending |
 | TC-65-06 | L0 | Given `dev/keycloak/strata-realm.json`. When the test reads it. Then the client `strata-web` is public, has only the standard flow, requires PKCE `S256` and has only redirect URIs and web origins on `http://localhost:4321`. Each user has a fixed `id` and a `tenant` attribute, and the access token lifetime is not more than 300 s. | sravioli, 2026-11-25 | pending |
-| TC-65-07 | L2 | Given `make dev` and `make web`, run locally. When `alice@acme` signs in, uploads `two-pages.pdf`, waits on `/documents` until its status is final, and searches for a word of it. Then the status is `ready` and the search has a hit of the document. Amended on 2026-11-25 (#65): the status of the API is `ready`. `Done` is the state of the job. When `alice@globex` signs in in a new browser context and searches for the same word. Then the search has no hit. | sravioli, 2026-11-25 | pending |
+| TC-65-07 | L2 | Given `make dev` and `make web`, run locally. When `alice@acme` signs in, uploads `two-pages.pdf`, waits on `/documents` until its status is final, and searches for a word of it. Then the status is `ready` and the search has a hit of the document. When `alice@globex` signs in in a new browser context and searches for the same word. Then the search has no hit. | sravioli, 2026-11-25 | pending |
 
 TC-65-07 runs locally with Playwright. It has a pending marker in CI until CI can start Keycloak (see "Unresolved questions").
 
 ## Unresolved questions
 
-The owner answered the questions of #65 on 2026-11-25 (see "Requirements").
+None for the owner.
 
 New issues, linked from #65:
 
@@ -207,3 +207,8 @@ During implementation:
 - How `make web` starts `strata api` with `STRATA_CORS_ORIGINS`: `make web` runs `scripts/dev.sh` with the variable set, or `scripts/dev.sh` always sets it when the variable `CI` is not set.
 - Whether the realm file must declare the attribute `tenant` in the user profile of the realm. Since Keycloak 24, the user profile is always on, and by default it does not keep an attribute that it does not declare. The implementation checks this on the pinned image.
 - Whether `tower-http` accepts `QUERY` as a method of `AllowMethods`. It takes any `http::Method`, and `Method::from_bytes(b"QUERY")` gives one.
+
+## Changelog
+
+- 2026-11-25: Created (#65, [diff](https://github.com/sravioli/strata/pull/143/files#diff-f663a67ffbc359379cf2bb9cf188cd0598da547611e0104e561c93ffd48cc6fe)).
+- 2026-11-25: Fixed TC-65-07 to wait for the status `ready` (#65, [diff](https://github.com/sravioli/strata/pull/146/files#diff-f663a67ffbc359379cf2bb9cf188cd0598da547611e0104e561c93ffd48cc6fe)).

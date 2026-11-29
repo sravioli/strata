@@ -26,14 +26,14 @@ The decision has these parts:
 
 * One global table, `jobs`, holds identifiers, state and an error class. It holds no tenant content.
 * The upload transaction creates the revision and its job together.
-* A worker claims a job with `FOR UPDATE SKIP LOCKED` and gets a lease with a token. When the lease expires, a different worker can claim the job. The claim query also takes `Running` jobs whose lease expired (Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85))). The write of the first worker then fails.
+* A worker claims a job with `FOR UPDATE SKIP LOCKED` and gets a lease with a token. When the lease expires, a different worker can claim the job. The claim query also takes `Running` jobs whose lease expired. The write of the first worker then fails.
 * A job can run more than one time. Each kind of job must give the same result for a second run.
 * A job that fails 5 times becomes `Parked`. The backoff is 30 seconds, 2 minutes, 10 minutes and 30 minutes.
 * A job of a tenant that is not active becomes `Parked` at the claim, with no change to its count of attempts. An operator requeues it.
 * A job that ends with success becomes `Done`. A cleanup task removes `Done` jobs after 24 hours.
-* The count of `Waiting` jobs has a bound. At the bound, an upload gets 503 with `Retry-After`. The bound is approximate (Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85))).
+* The count of `Waiting` jobs has a bound. At the bound, an upload gets 503 with `Retry-After`. The bound is approximate.
 * v1 has no message bus. Workers ask for work at an interval. A later version must be able to add a bus that wakes workers, with no change to the job table.
-* The API can insert jobs and count `Waiting` jobs. It can read only the column `state` (Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85))).
+* The API can insert jobs and count `Waiting` jobs. It can read only the column `state`.
 * A pure function, `job_step`, gives each change of state. Lean proves six statements about it.
 
 ### Consequences
@@ -47,3 +47,8 @@ The decision has these parts:
 * Bad, because the signal to add workers comes from a query, not from a broker.
 * Bad, because a worker can find a job up to approximately one second late. The target of 5 minutes permits this.
 * Not decided: which bus, and when Strata adds it. The steps inside a job ([#7](https://github.com/sravioli/strata/issues/7)).
+
+## Changelog
+
+* 2026-11-18: Created (#5, [diff](https://github.com/sravioli/strata/pull/24/files#diff-6a1bc6e69b0f14f6ed0b2bd70ae6fb56edfead1801bf3d7fe72c711f9c81a432)).
+* 2026-11-21: Let the claim take `Running` jobs whose lease expired, made the bound approximate, and limited the API to the column `state` (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-6a1bc6e69b0f14f6ed0b2bd70ae6fb56edfead1801bf3d7fe72c711f9c81a432)).

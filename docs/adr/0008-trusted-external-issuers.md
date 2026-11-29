@@ -43,5 +43,11 @@ The decision has these parts:
 * Bad, because the login of each user depends on its provider.
 * Bad, because a product with no identity provider cannot use Strata in v1.
 * Bad, because a stolen token works until it expires, up to 1 hour, unless an operator stops its account.
-* Bad, because the key cache is an exception to S1 of ADR 0003. A copy can accept a removed key for up to 10 minutes (Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85))).
+* Bad, because the key cache is an exception to S1 of ADR 0003. A copy can accept a removed key for up to 10 minutes.
 * Not decided: the JWT library, and the claim that Duende puts in its client tokens for the subject.
+
+## Changelog
+
+* 2026-11-20: Created (#21, [diff](https://github.com/sravioli/strata/pull/51/files#diff-fafb1bc691d43684d0f089d4d1c6f36361071ee4e8bb8459d5c4ab758a77660a)).
+* 2026-11-21: Recorded the key cache as an exception to S1 of ADR 0003 (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-fafb1bc691d43684d0f089d4d1c6f36361071ee4e8bb8459d5c4ab758a77660a)).
+* 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-fafb1bc691d43684d0f089d4d1c6f36361071ee4e8bb8459d5c4ab758a77660a)).

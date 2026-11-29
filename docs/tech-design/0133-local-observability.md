@@ -34,7 +34,7 @@ Non-goals:
 
 ## Requirements
 
-The owner decided four points in #133 on 2026-11-24:
+The requirements:
 
 1. Local only for now. Production follows in #132.
 2. Logs go over OTLP.
@@ -46,7 +46,7 @@ Further constraints:
 - **Off by default.** With `OTEL_EXPORTER_OTLP_ENDPOINT` unset, a service exports nothing and opens no connection. The stderr log stays as it is. So `make l1` and CI do not change. `make dev` sets the variable locally (see "Local services").
 - **No tenant ID in a metric attribute.** Tenant IDs, document IDs, account IDs and revision numbers go only in span attributes and log fields. A metric attribute has a small, fixed set of values: a route template, a method, a status code, a job kind, a result class.
 - **No document text and no query text** in a span, a log record or a metric. The search route records the length of `q` and the `limit`, not `q`.
-- **No personal data.** A span has the `account_id` (a UUID of Strata), not the `sub` of the token. Tech design 0021 wrote `act.sub` in the request log (TC-21-13). This design amends 0021: the event writes the `account_id` of the caller instead (decided by the owner, 2026-11-24).
+- **No personal data.** A span has the `account_id` (a UUID of Strata), not the `sub` of the token. The actor event of tech design 0021 writes the `account_id` of the caller, not `act.sub` (TC-21-13).
 - **The telemetry never breaks a request.** An export error goes to stderr. The request or the job goes on.
 - **The volume is small.** A developer sends some requests each minute. The collector keeps the data in memory, and a restart loses it.
 
@@ -70,7 +70,7 @@ strata worker┘               ▲  ▲  ▲  └─ Prometheus (metrics)
 - The worker has one span for each job, `job ProcessDocument` or `job RemoveFiles`. Its parent is the `traceparent` of the job row, if the row has one. Each attempt is a child span, with `strata.attempt` (the attempt number), `strata.job_id` and the result.
 - The call of `strata-extract` has its own span. It records the format, the run time, the exit class of `sandbox.rs` and the number of text parts. It records no text.
 
-**Log events.** The OTLP log layer exports each `tracing` event at the level of `RUST_LOG`, with the trace ID and the span ID of its span. The event `request for an actor` of `auth/mod.rs` moves after the identity transaction and records `account_id`, not `act_sub` (amended 0021). The implementation also changes the scenario TC-21-13 of the spec `request-authentication` and its test in `auth.rs`. Some events record the `Display` text of an error, for example of `tokio_postgres` or of the HTTP client of the storage. The implementation checks each such event. An event whose text can hold a value of a client gets a fixed error class instead of the text.
+**Log events.** The OTLP log layer exports each `tracing` event at the level of `RUST_LOG`, with the trace ID and the span ID of its span. The event `request for an actor` of `auth/mod.rs` moves after the identity transaction and records `account_id`, not `act_sub` (0021). The implementation also changes the scenario TC-21-13 of the spec `request-authentication` and its test in `auth.rs`. Some events record the `Display` text of an error, for example of `tokio_postgres` or of the HTTP client of the storage. The implementation checks each such event. An event whose text can hold a value of a client gets a fixed error class instead of the text.
 
 **The trace across the queue.** Migration V5 adds `traceparent text` to `jobs`. The column is null, or it holds a value of the W3C format. That is version `00`, a trace ID of 32 lowercase hex digits, a span ID of 16 and flags of 2. A check constraint enforces the format. `WRITE_FINISH` writes the context of the span of the finish request, so the job and the request belong to the same trace. A job that the API queues with no active span, and each `RemoveFiles` job, has null. The worker reads the column at the claim. A null or invalid value gives a new root span and no error. A retry of a job reuses the same `traceparent`, so all attempts are in one trace.
 
@@ -96,15 +96,15 @@ strata worker┘               ▲  ▲  ▲  └─ Prometheus (metrics)
 
 Garage exposes `/metrics` on its admin port when `dev/garage.toml` has an `[admin]` section. The design adds that section with a development token.
 
-`make dev` always starts the profile and sets `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318` for `strata api` and `strata worker` (decided by the owner, 2026-11-24). When the variable `CI` is set, as in each GitHub Actions job, `scripts/dev.sh` starts neither and sets no endpoint. So `make l2` in CI runs with telemetry off, and a local `make l2` runs with it on. `dev/grafana/strata.json` is one dashboard, provisioned into Grafana: the request rate, the errors and the latency for each route, the rejections, the queue and the extractions. Its row Database shows the connections and transactions of PostgreSQL and PgBouncer (decided by the owner, 2026-11-25).
+`make dev` always starts the profile and sets `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318` for `strata api` and `strata worker`. When the variable `CI` is set, as in each GitHub Actions job, `scripts/dev.sh` starts neither and sets no endpoint. So `make l2` in CI runs with telemetry off, and a local `make l2` runs with it on. `dev/grafana/strata.json` is one dashboard, provisioned into Grafana: the request rate, the errors and the latency for each route, the rejections, the queue and the extractions. Its row Database shows the connections and transactions of PostgreSQL and PgBouncer (decided by the owner, 2026-11-25).
 
 ## Alternatives considered
 
 **`grafana/otel-lgtm` alone, with its own collector.** It is one container. But the collector of the image has a fixed configuration. The metrics of PostgreSQL, PgBouncer and Garage would need a changed copy of a file inside the image. A separate collector keeps our configuration in one file of the repo. Production also needs a collector of its own (#132), so this shape stays when the backends change.
 
-**A Prometheus `/metrics` endpoint in each service.** Prometheus would scrape it, and a failed scrape would show a stopped service. The owner chose OTLP push (decision 3): one exporter for the three signals, and no new port in the services. A stopped service shows as the end of its data, and `make dev` shows its processes.
+**A Prometheus `/metrics` endpoint in each service.** Prometheus would scrape it, and a failed scrape would show a stopped service. OTLP push gives one exporter for the three signals, and no new port in the services. A stopped service shows as the end of its data, and `make dev` shows its processes.
 
-**A span link instead of a parent for the job.** The OpenTelemetry conventions for messaging prefer a link when a consumer reads a message later. Then the job is a separate trace. A parent is easier to follow locally, and the owner chose it (decision 4). A change to a link later changes only the code of the worker. The column stays the same.
+**A span link instead of a parent for the job.** The OpenTelemetry conventions for messaging prefer a link when a consumer reads a message later. Then the job is a separate trace. A parent is easier to follow locally. A change to a link later changes only the code of the worker. The column stays the same.
 
 **The trace context in a separate table.** It would leave `jobs` unchanged. But each claim would need a join, and the two rows could disagree. One nullable column is smaller.
 
@@ -144,7 +144,7 @@ N/A. This design adds no function to `crates/core`, and no domain rule. L0 tests
 
 ## Test cases
 
-L0 tests cover the parse and the format of `traceparent`, and the attribute sets of each metric. Each test case below is L1, except TC-133-07. TC-133-07 is a manual check, with a script: `scripts/observability-check.sh` queries the APIs of Tempo, Loki and Prometheus and prints what it finds. A developer runs it by hand after `make dev`, and looks at the dashboard. CI does not run it (decided by the owner, 2026-11-24). In the L1 tests, the exporters of the SDK write to memory (the in-memory exporters of `opentelemetry_sdk`), so they need no collector.
+L0 tests cover the parse and the format of `traceparent`, and the attribute sets of each metric. Each test case below is L1, except TC-133-07. TC-133-07 is a manual check, with a script: `scripts/observability-check.sh` queries the APIs of Tempo, Loki and Prometheus and prints what it finds. A developer runs it by hand after `make dev`, and looks at the dashboard. CI does not run it. In the L1 tests, the exporters of the SDK write to memory (the in-memory exporters of `opentelemetry_sdk`), so they need no collector.
 
 | ID | Level | Given, when, then | Decided by | Automated test |
 |---|---|---|---|---|
@@ -158,10 +158,15 @@ L0 tests cover the parse and the format of `traceparent`, and the attribute sets
 
 ## Unresolved questions
 
-The owner answered the questions of the draft on 2026-11-24. The log has the account ID instead of `act.sub`. `make dev` is always on, and off in CI. TC-133-07 is a manual check with a script.
+None for the owner.
 
 During implementation:
 
 - The digests of the three images, and the version of the collector.
 - Whether `tracing-opentelemetry` 0.34 works with `opentelemetry` 0.33.1, or which pair of versions does.
 - The configuration of the `postgresql` and `prometheus` receivers, and the token of the Garage admin port.
+
+## Changelog
+
+- 2026-11-24: Created (#133, [diff](https://github.com/sravioli/strata/pull/135/files#diff-19465816b5c2516e59170da2a62f6f7f32c891c707aa42e7d95de9e4b2820aea)).
+- 2026-11-25: Let `make dev` always start the telemetry profile (#133, [diff](https://github.com/sravioli/strata/pull/136/files#diff-19465816b5c2516e59170da2a62f6f7f32c891c707aa42e7d95de9e4b2820aea)).

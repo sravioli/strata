@@ -11,7 +11,7 @@ Today `QUERY /v1/search` gives one result for each document: the best part of th
 
 ## Motivation
 
-A person who searches wants to see each place where the words occur, and the words around them. With one result for each document, a document with the word on ten pages shows one page only. With no text, the person must open each document to see why it matched. The frontend for demonstrations (tech design 0065, #65) must show "each hit with its text", and the API gives no text. The owner chose to add the text to the API (2026-11-25).
+A person who searches wants to see each place where the words occur, and the words around them. With one result for each document, a document with the word on ten pages shows one page only. With no text, the person must open each document to see why it matched. The frontend for demonstrations (tech design 0065, #65) must show "each hit with its text", and the API gives no text. Thus the API gives the text of each hit.
 
 ## Guide-level explanation
 
@@ -41,7 +41,7 @@ The API answers:
 
 Both pages hold `bravo` one time, so both hits have the same score, and page 2 comes first. A client shows each hit as one row. It joins the `t` of the segments, and it shows a segment with `match` in bold, as text. It does not read the snippet as HTML.
 
-`limit` counts hits, not documents. A long document can fill all the hits of an answer. The order is by score only, and the owner chose that (2026-11-25).
+`limit` counts hits, not documents. A long document can fill all the hits of an answer. The order is by score only.
 
 ## Reference-level explanation
 
@@ -177,7 +177,7 @@ TC-49-02, TC-49-05, TC-49-06, TC-3-10, TC-4-01 and TC-4-09 keep their meaning. T
 
 ## Drawbacks
 
-- A long document with the word on many pages can fill an answer, so other documents do not show. The owner chose the order by score only (2026-11-25).
+- A long document with the word on many pages can fill an answer, so other documents do not show.
 - `ts_headline` adds time to each search, at most 100 times the time for one part.
 - The snippet of a location comes from its best part only. A match in a different part of the same location does not show in the snippet.
 - A snippet lacks the text that has the form of an HTML or XML tag, because `ts_headline` leaves tags out ([#148](https://github.com/sravioli/strata/issues/148)).
@@ -186,7 +186,7 @@ TC-49-02, TC-49-05, TC-49-06, TC-3-10, TC-4-01 and TC-4-09 keep their meaning. T
 
 **One hit for each part.** It needs no step for each location. But one location of 200 KB then gives up to four hits for the same page, and the reader cannot tell them apart.
 
-**One result for each document, with a list of its locations.** Acrobat and Google Drive show results like this. But then `limit` counts documents, and the owner wants the hits up to `limit`, ranked best first (2026-11-25).
+**One result for each document, with a list of its locations.** Acrobat and Google Drive show results like this. But then `limit` counts documents, and a person wants the hits up to `limit`, ranked best first.
 
 **The whole text of the part.** It needs no `ts_headline`. But a part holds up to 64 KB, and 100 hits give an answer of up to 6.4 MB.
 
@@ -194,7 +194,7 @@ TC-49-02, TC-49-05, TC-49-06, TC-3-10, TC-4-01 and TC-4-09 keep their meaning. T
 
 **Offsets of the matches in plain text.** A client must then count characters, and JavaScript counts UTF-16 units, not Unicode characters. Segments need no count.
 
-**A limit of hits for each document**, as web search engines do for each site. The owner chose no such limit for now (2026-11-25). #73 can add it.
+**A limit of hits for each document**, as web search engines do for each site. #73 can add it.
 
 **Wait for #73.** The demonstration needs the text now, and #73 is a large design of M2.
 
@@ -206,19 +206,9 @@ TC-49-02, TC-49-05, TC-49-06, TC-3-10, TC-4-01 and TC-4-09 keep their meaning. T
 
 ## Unresolved questions
 
-The owner answered the questions of #145 on 2026-11-25:
+None for the owner.
 
-1. #145 decides the shape of a hit for the search of today. #73 keeps the ranking, the hybrid search, the pages of results and the cost.
-2. A hit is one matching location, up to `limit`, best first.
-3. Each hit has a snippet from `ts_headline`, only for the hits of the answer. "No count of the matches" stays.
-4. The route changes in place. It keeps its fields and gets the field `text`.
-5. The page `/search` of `web/` changes in the same change.
-6. The snippet is a list of segments, with `match` on each matched word.
-7. A snippet is one fragment of 15 to 35 words.
-8. No limit of hits for each document, for now.
-9. This design amends 0049 and ADR 0011 (walking skeleton). The pull request of this design changes their text at each place, with an amendment note. `GLOSSARY.md` gets the terms location, search hit and snippet.
-
-The owner accepted on 2026-11-25 that a snippet lacks the text of each HTML or XML tag (see "The snippet"). A snippet with the exact text is a later design: [#148](https://github.com/sravioli/strata/issues/148).
+A snippet lacks the text of each HTML or XML tag (see "The snippet"). A snippet with the exact text is a later design: [#148](https://github.com/sravioli/strata/issues/148).
 
 During implementation:
 
@@ -231,3 +221,7 @@ During implementation:
 - A limit of hits for each document, and pages of results (#73).
 - The hit of a sheet or a slide, when the worker extracts more formats (#102).
 - A snippet that keeps the text in the form of a tag (#148).
+
+## Changelog
+
+- 2026-11-25: Created (#145, [diff](https://github.com/sravioli/strata/pull/147/files#diff-a07614c74e6373687e31502f0257ddf13d70ba3cb9986546550512ef36fe6948)).

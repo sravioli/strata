@@ -42,3 +42,8 @@ The decision has these parts:
 * Bad, because Strata cannot restore or remove the data of one tenant alone.
 * Bad, because a tenant that needs stronger isolation needs a separate deployment.
 * Decided later: who issues the access token. ADR 0008 decides it.
+
+## Changelog
+
+* 2026-11-15: Created (#3, [diff](https://github.com/sravioli/strata/pull/13/files#diff-ec06abddd556806ea11ae05b793c422f9af89910f0ceaae22e3d55590cf52350)).
+* 2026-11-20: Took the tenant from a token that a trusted issuer signs, and created an account on its first valid request (#21, [diff](https://github.com/sravioli/strata/pull/51/files#diff-ec06abddd556806ea11ae05b793c422f9af89910f0ceaae22e3d55590cf52350)).
