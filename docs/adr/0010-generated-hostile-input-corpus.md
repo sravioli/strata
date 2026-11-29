@@ -45,4 +45,4 @@ The decision has these parts:
 ## Changelog
 
 * 2026-11-21: Created (#48, [diff](https://github.com/sravioli/strata/pull/96/files#diff-e6ff9545a371a7ef7ab1a6fbcea2c1be35804bae00178243ee9b4de8b4be8362)).
-* 2026-11-29: Ran each PDF with each of the three parsers (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-e6ff9545a371a7ef7ab1a6fbcea2c1be35804bae00178243ee9b4de8b4be8362)).
+* 2026-11-29: Ran each PDF with each of the three parsers. Also rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-e6ff9545a371a7ef7ab1a6fbcea2c1be35804bae00178243ee9b4de8b4be8362)).

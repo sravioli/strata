@@ -187,4 +187,4 @@ Implementation resolves these points:
 
 - 2026-11-21: Created (#48, [diff](https://github.com/sravioli/strata/pull/96/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).
 - 2026-11-21: Let the finish of an upload, not its start, give `FileTooLarge` for the real size (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).
-- 2026-11-29: Set the PDF parsers to MuPDF, PDFium and PDFBox, and ran each PDF entry with each of them (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).
+- 2026-11-29: Set the PDF parsers to MuPDF, PDFium and PDFBox, and ran each PDF entry with each of them. Also rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).

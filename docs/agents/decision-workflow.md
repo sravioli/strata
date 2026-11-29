@@ -26,7 +26,7 @@ A tech design is a snapshot of the decisions at one time. It is not a record of 
 
 - Write each decision as a fact in the present tense: "The default is `accurate`." Do not write "The owner decided on 2026-11-29 that the default is `accurate`."
 - Do not tell what the text said before, or what was true before: no "before, …", "now …" or "is new".
-- Only the header `Decided by` and the column `Decided by` of the test cases record who decided and when.
+- The owner takes each decision, so the text does not name the owner as the source of a decision or a fact: no "the owner decided", "the owner chose" or "(owner, date)". Only the header `Decided by` and the column `Decided by` of the test cases record who decided and when.
 - An alternative gets its reason only. Do not write who rejected it or when.
 - A question for the owner stays under "Unresolved questions" until the owner answers it. Then the answer goes into the text as a fact, and the question goes away.
 

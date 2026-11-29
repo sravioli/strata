@@ -107,7 +107,7 @@ MuPDF is AGPL-3.0. Section 13 of the AGPL-3.0 adds an obligation for a modified 
 
 Each worker image holds MuPDF, because MuPDF is the parser of the default value. A customer who does not accept AGPL software cannot use the image. The design of [#43](https://github.com/sravioli/strata/issues/43) decides if Strata ships the image to other parties.
 
-If Strata must change MuPDF, for example for a security fix, or must link it, the owner decides first. A change makes section 13 apply to MuPDF. A link makes the AGPL-3.0 apply to the code of Strata. This is the position of this design, not legal advice.
+If Strata must change MuPDF, for example for a security fix, or must link it, a new decision comes first. A change makes section 13 apply to MuPDF. A link makes the AGPL-3.0 apply to the code of Strata. This is the position of this design, not legal advice.
 
 PDFBox is Apache-2.0. The JRE (Eclipse Temurin) is GPL-2.0 with the Classpath Exception. Strata starts the JRE as a separate program and does not link either one. The image holds the licence text and the `NOTICE` file of PDFBox, and the licence text of the JRE. The Apache-2.0 licence asks for the `NOTICE` file with each copy.
 
@@ -178,10 +178,10 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 
 ## Unresolved questions
 
-For the owner:
+To decide before the design is accepted:
 
-- Is it right that `clean` removes the soft hyphen, and joins a word at the end of a line? The benchmark of #104 found no soft hyphen in the output of Poppler, so the effect on real files is not known. If the owner prefers to keep the soft hyphen, search misses a word that has one.
-- Will Strata ship the worker image to other parties, for example as a public image or to customers who host it? The owner does not know yet. The design of [#43](https://github.com/sravioli/strata/issues/43) answers it. If the image is not shipped, the obligations of the licences for distribution do not apply. The rules above stay in each case.
+- Is it right that `clean` removes the soft hyphen, and joins a word at the end of a line? The benchmark of #104 found no soft hyphen in the output of Poppler, so the effect on real files is not known. If `clean` keeps the soft hyphen, search misses a word that has one.
+- Will Strata ship the worker image to other parties, for example as a public image or to customers who host it? This is not known yet. The design of [#43](https://github.com/sravioli/strata/issues/43) answers it. If the image is not shipped, the obligations of the licences for distribution do not apply. The rules above stay in each case.
 
 For the implementation:
 
