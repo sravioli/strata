@@ -30,7 +30,7 @@ Tech design 0007 decides these points:
 - The limits are 1 GB of memory, 60 seconds of CPU time and 120 seconds of wall-clock time. The output limit is 50 MB, and the limit for the expanded content of an archive is 500 MB.
 - The reader of DOCX and PPTX counts the expanded bytes. Before `calamine` opens an XLSX file, `strata-extract` adds the expanded sizes in the directory of the archive.
 - The classes for a reason in the file are `ExtractionTimeout`, `ExtractionMemory`, `ExtractionCrash`, `ExtractionOutputTooLarge`, `ArchiveTooLarge`, `UnsupportedFormat`, `EncryptedFile` and `MalformedFile`. This design adds `EncryptedFile` to 0007. The worker gives `InvalidOutput` to output that fails its check.
-- The tenant selects the PDF parser for each upload: `accurate` (the program `pdftotext` of Poppler) or `fast` (PDFium).
+- The tenant selects the PDF parser for each upload: `accurate` (the program `pdftotext` of Poppler), `fast` (PDFium) or `robust` (MuPDF). Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): `robust` is new.
 
 `docs/agents/testing.md` defines the levels. An L1 test runs against real local dependencies, and it fails when a dependency is not available. It does not skip. Issue #48 noted that this kind of test was outside L0 to L3. The owner decided on 2026-11-21 that it is an L1 test.
 
@@ -55,7 +55,7 @@ References:
 | H2 | The expected result is one class, a set of permitted classes, or "text": the extraction succeeds. `ExtractionCrash` is never an expected result. |
 | H3 | Git holds no generated hostile file. A script builds each file again on each run, and the same script gives the same bytes each time. |
 | H4 | The check runs the real `strata-extract` in the real sandbox, with the limits of 0007, through the same code that the worker uses to start it. |
-| H5 | Each PDF entry runs two times: one time with `accurate` and one time with `fast`. |
+| H5 | Each PDF entry runs three times: one time with each value of `pdf_parser`. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): `robust` is new. |
 | H6 | The check fails, and does not skip, when nsjail, user namespaces or a corpus file is not available. |
 | H7 | CI runs the check on each pull request and each push to `main` that changes the extraction process, its dependencies, its sandbox configuration or the corpus. |
 

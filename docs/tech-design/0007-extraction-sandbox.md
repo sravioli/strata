@@ -129,7 +129,7 @@ Proposed limits:
 
 | Format | Parser | Notes |
 |---|---|---|
-| PDF | Two parsers: the program `pdftotext` of Poppler (`accurate`), and PDFium through the crate `pdfium-render` (`fast`). The tenant selects one for each upload. | See "Two parsers for PDF". |
+| PDF | Three parsers: the program `pdftotext` of Poppler (`accurate`), PDFium through the crate `pdfium-render` (`fast`), and the program `mutool` of MuPDF (`robust`). The tenant selects one for each upload. Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): MuPDF is new. | See "Two parsers for PDF". |
 | DOCX, PPTX | The crates `zip` and `quick-xml`, with a small reader in `strata-extract` | Only the text and the headings, slides and tables. |
 | XLSX | The crate `calamine` | One block of text for each sheet. |
 | CSV | The crate `csv` | One block of text for each file. |
@@ -154,7 +154,7 @@ Both are free and open-source software. They differ in these points:
 
 The comparison is one third-party test on invoices, with templates. It shows a choice between speed and text quality, and 21 ms for each file is also fast. Thus Strata supports both parsers:
 
-- The start of an upload (ADR 0005) has the field `pdf_parser`, with the value `accurate` (Poppler) or `fast` (PDFium). If the tenant does not send the field, the value is `accurate`. Strata ignores the field for formats that are not PDF.
+- The start of an upload (ADR 0005) has the field `pdf_parser`, with the value `accurate` (Poppler), `fast` (PDFium) or `robust` (MuPDF). Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): `robust` is new, and the design of that issue gives the details. If the tenant does not send the field, the value is `accurate`. Strata ignores the field for formats that are not PDF.
 - The revision holds the value. The worker reads it when it starts the extraction, and gives the selected parser to the extraction process.
 - A new extraction of an old revision with a different parser is not in v1 ([#77](https://github.com/sravioli/strata/issues/77)). The tenant uploads a new revision.
 - Both parsers run in the same sandbox, with the same limits. The sandbox (E1 to E3) does not change with the parser.
@@ -228,7 +228,7 @@ N/A. The sandbox and the parsers are outside the proved core: they are native co
 ### Data and migration
 
 - A revision holds the class of a failed extraction, the class `NoText` for a file with no text, the retry mark, and the value of `pdf_parser`. The design of [#49](https://github.com/sravioli/strata/issues/49) defines the columns.
-- The start of an upload (ADR 0005) gets the optional field `pdf_parser`. A client that does not send it gets `accurate`, so existing clients do not change.
+- The start of an upload (ADR 0005) gets the optional field `pdf_parser`, with three values (Amended on 2026-11-29 ([#161](https://github.com/sravioli/strata/issues/161)): `robust` is new). A client that does not send it gets `accurate`, so existing clients do not change.
 - No other change. The text and its blocks go to tables that the design for indexing (M2) defines.
 
 ### Developer
