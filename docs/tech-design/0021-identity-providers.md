@@ -13,7 +13,7 @@ In v1, Strata issues no access tokens. It verifies the access tokens of external
 
 The tenancy design ([#3](https://github.com/sravioli/strata/issues/3)) says that the tenant of a request comes only from a verified access token. It left open who issues that token. The v1 authorization design ([#4](https://github.com/sravioli/strata/issues/4)) builds the principal from the verified token. The walking skeleton ([#49](https://github.com/sravioli/strata/issues/49)) needs a token that the API accepts.
 
-The owner gave these facts on 2026-11-18:
+These facts are the base of the design:
 
 - Strata must accept the tokens of several identity providers at the same time. Example: one product uses Duende IdentityServer, and a different product uses a different library.
 - A product calls Strata for a user, and the request must name that user.
@@ -113,7 +113,7 @@ A runtime role thus reads a binding only when the transaction gives the exact is
 
 The API does these steps for each request. Each step that fails stops the request. The API gives the same response for each failure. That response does not show which step failed.
 
-Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the owner decided the status codes. Each failure of steps 1 to 9 gives `401` with the header `WWW-Authenticate: Bearer`. A tenant or an account that is not active (step 10) gives `403`. Each response has an empty body.
+Each failure of steps 1 to 9 gives `401` with the header `WWW-Authenticate: Bearer`. A tenant or an account that is not active (step 10) gives `403`. Each response has an empty body.
 
 1. The API rejects a token that is larger than 8 KiB.
 2. The API reads `iss` and `kid` from the token. These values are not verified yet. If `kid` is missing, the API rejects the token.
@@ -134,7 +134,7 @@ Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the
 9. The API reads the account for `(tenant_id, issuer_id, subject)`. If no account exists, the API inserts it as active. The insert uses `on conflict do nothing` and then reads the row again. Thus two first requests at the same time give one account.
 10. The API reads the status of the tenant and of the account, as the tenancy design says. The v1 authorization design ([#4](https://github.com/sravioli/strata/issues/4)) then decides the request.
 
-Steps 7 to 10 run in the identity transaction. It can only read the binding, read or create the account, and read the statuses. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): before, this design opened a plain transaction for these steps. The v1 authorization design permitted no query on a tenant-owned table before the decision.
+Steps 7 to 10 run in the identity transaction. It can only read the binding, read or create the account, and read the statuses. The v1 authorization design permits no other query on a tenant-owned table before the decision.
 
 Steps 4 to 6 hold no database connection. Step 4 can wait for a fetch of keys, so a token with an unknown `kid` must not hold a connection of the pool. Steps 3 and 7 read the database at different times. If the operator changes the issuer between them, the next request uses the change.
 
@@ -144,7 +144,7 @@ Step 3 uses a value that the API did not verify. The API uses that value only to
 
 The API ignores the `scope` claim in v1. See "Scopes".
 
-If the token has an `act` claim, the API writes the account ID of the caller in the request log. The event says that the token has an actor. The `act` claim has no other effect in v1. Amended on 2026-11-24 (#133): the log has the account ID, not `act.sub`, because the logs go to telemetry and `act.sub` is personal data.
+If the token has an `act` claim, the API writes the account ID of the caller in the request log. The event says that the token has an actor. The `act` claim has no other effect in v1. The log has the account ID, not `act.sub`, because the logs go to telemetry and `act.sub` is personal data.
 
 ### Signing keys
 
@@ -153,18 +153,18 @@ Each API instance keeps a key cache for each issuer in memory:
 - The API fetches the JWKS from `jwks_url` with HTTPS. The URL can use HTTP only for a loopback address. The development issuer uses that case.
 - A fetch has a 5-second timeout and a 64 KiB size limit. It follows no redirect.
 - The API keeps only the keys whose type agrees with the algorithm of the issuer. If a key has `alg`, it must be equal to that algorithm. If a key has `use`, it must be `sig`.
-- The API fetches the keys of each issuer again every 10 minutes. Amended on 2026-11-26 ([#154](https://github.com/sravioli/strata/issues/154)): this fetch runs in the background. A request whose `kid` is in the cache does not wait for a fetch. Only a request whose `kid` is not in the cache waits, and one fetch runs at a time for each issuer.
+- The API fetches the keys of each issuer again every 10 minutes. This fetch runs in the background. A request whose `kid` is in the cache does not wait for a fetch. Only a request whose `kid` is not in the cache waits, and one fetch runs at a time for each issuer.
 - If a token names a `kid` that the cache does not have, the API fetches the keys again. It does this at most one time per minute for each issuer. When that limit applies, the API rejects the token.
 - If a fetch fails, the API keeps the last keys that it fetched.
 - If the API never fetched keys for an issuer, it rejects all tokens of that issuer.
 
 A provider that removes a key from its JWKS stops that key in Strata after the next fetch. This takes 10 minutes at most.
 
-The key cache is an exception to rule S1 of the capacity design (ADR 0003). A copy can accept a removed key for up to 10 minutes, and two copies can have different keys for that time. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): this design now records the exception.
+The key cache is an exception to rule S1 of the capacity design (ADR 0003). A copy can accept a removed key for up to 10 minutes, and two copies can have different keys for that time.
 
 ### Scopes
 
-v1 has no scopes. The owner fixed this rule on 2026-11-20 for the later design:
+v1 has no scopes. The later design follows this rule:
 
 - An action is allowed only if the rights of the account allow it and the scopes of the token allow it.
 - Thus the scopes of a token can only make the rights smaller. A token can never have more rights than its account.
@@ -263,7 +263,7 @@ L0: the claim rules of step 6, for each claim and each limit, with no database a
 | TC-21-10 | L1 | Given keys in the cache of P1. When 100 tokens with unknown `kid` values arrive in one minute. Then the API fetches the JWKS of P1 at most one time in that minute. | sravioli, 2026-11-20 | pending |
 | TC-21-11 | L1 | Given keys in the cache of P1. When the JWKS URL of P1 stops responding. Then the API accepts valid P1 tokens with the keys that it has. Given an issuer whose keys the API never fetched. Then the API rejects all its tokens. | sravioli, 2026-11-20 | pending |
 | TC-21-12 | L1 | Given a P1 token signed by an attacker key, with a `jku`, `jwk`, `x5u` or `x5c` header that gives that key. When a client sends it. Then the API rejects the request and makes no request to the URL. | sravioli, 2026-11-20 | pending |
-| TC-21-13 | L1 | Amended on 2026-11-24 (#133): the account ID, not `act.sub`. Given a valid P1 token with an `act` claim. When a client sends it. Then the request log contains the account ID of the caller and no `act.sub`. The response is equal to the response for the same token without `act`. | sravioli, 2026-11-20 | pending |
+| TC-21-13 | L1 | Given a valid P1 token with an `act` claim. When a client sends it. Then the request log contains the account ID of the caller and no `act.sub`. The response is equal to the response for the same token without `act`. | sravioli, 2026-11-20 | pending |
 | TC-21-14 | L1 | For each step that rejects a token. Then the status code and the body of the response are equal. | sravioli, 2026-11-20 | pending |
 | TC-21-15 | L1 | Given bindings for issuers P1 and P2. When a runtime role selects from `issuer_bindings` with no settings, or with only `app.issuer_id`. Then the result is empty. | sravioli, 2026-11-20 | pending |
 | TC-21-16 | L1 | Given a token larger than 8 KiB. When a client sends it. Then the API rejects the request before it parses the token. | sravioli, 2026-11-20 | pending |
@@ -281,7 +281,7 @@ L3: none in this design. The added reads use primary keys in the transaction tha
 
 ## Rationale and alternatives
 
-**Strata issues its own tokens in v1.** This needs password storage, login attempt limits and key rotation. No known client needs it. The owner rejected it for v1 on 2026-11-20. A Strata issuer can come later as one more row in `issuers`. The verification steps do not change.
+**Strata issues its own tokens in v1.** This needs password storage, login attempt limits and key rotation. No known client needs it. A Strata issuer can come later as one more row in `issuers`. The verification steps do not change.
 
 **A header that names the user, with the service token of the product.** This is simple for a product. A leaked service token can then act as each user of its tenants. It also breaks the rule of the v1 authorization design that the principal comes from the verified token. Rejected.
 
@@ -309,7 +309,7 @@ L3: none in this design. The added reads use primary keys in the transaction tha
 
 ## Unresolved questions
 
-None for the owner. The owner accepted the design and its test cases on 2026-11-20.
+None.
 
 Implementation resolves these points:
 
@@ -326,3 +326,14 @@ Each item has an issue:
 - A Strata issuer, with password login: [#56](https://github.com/sravioli/strata/issues/56). Issue [#46](https://github.com/sravioli/strata/issues/46) holds the questions about passwords.
 - A list of the products that can act for users of an issuer, from the `act` claim: [#57](https://github.com/sravioli/strata/issues/57).
 - A full identity provider in the L3 tests: [#58](https://github.com/sravioli/strata/issues/58).
+
+## Changelog
+
+- 2026-11-20: Created (#21, [diff](https://github.com/sravioli/strata/pull/51/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
+- 2026-11-21: Ran steps 7 to 10 in the identity transaction, and recorded the key cache as an exception to S1 (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
+- 2026-11-21: Linked the future items and the alternative of a full local identity provider to their issues (#47, [diff](https://github.com/sravioli/strata/pull/60/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
+- 2026-11-22: Set the status codes of a failed verification (#49, [diff](https://github.com/sravioli/strata/pull/115/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
+- 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
+- 2026-11-24: Logged the account ID of the caller, not `act.sub` (#133, [diff](https://github.com/sravioli/strata/pull/135/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
+- 2026-11-26: Fetched the keys of each issuer in the background (#154, [diff](https://github.com/sravioli/strata/pull/155/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-49f8ce467791959b1ceab4f3ca941a69a44debc8c9ee73816a4dcc413c80f227)).

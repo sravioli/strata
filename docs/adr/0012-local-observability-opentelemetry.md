@@ -29,7 +29,7 @@ The decision has these parts:
 * Migration V5 adds a nullable W3C `traceparent` column to `jobs`. The span of a job is a child of the span of the finish request, and each attempt is a child span.
 * No metric attribute holds a tenant ID, a document ID, an account ID or a revision number.
 * No signal holds document text, query text, a `sub` or a signed URL.
-* The actor event of tech design 0021 logs the account ID of the caller, not `act.sub` (0021 amended on 2026-11-24).
+* The actor event of tech design 0021 logs the account ID of the caller, not `act.sub`.
 * The API reads no `traceparent` header of a client.
 
 ### Consequences
@@ -38,5 +38,10 @@ The decision has these parts:
 * Good, because CI and the L1 tests do not change: the telemetry is off there.
 * Good, because a change of backend for production changes only the configuration of the collector.
 * Bad, because `make dev` starts about 1 GB more of containers.
-* Bad, because the request log no longer names the actor of a token with an `act` claim.
+* Bad, because the request log does not name the actor of a token with an `act` claim.
 * Bad, because production needs its own design ([#132](https://github.com/sravioli/strata/issues/132)).
+
+## Changelog
+
+* 2026-11-24: Created (#133, [diff](https://github.com/sravioli/strata/pull/135/files#diff-ac0be5bd56ecd490bf32f34627b3214b51ab0cb66220ef58de875d2259e7eaca)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-ac0be5bd56ecd490bf32f34627b3214b51ab0cb66220ef58de875d2259e7eaca)).

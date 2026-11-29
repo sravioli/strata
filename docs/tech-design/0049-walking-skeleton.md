@@ -54,7 +54,7 @@ A developer runs `make dev`. It starts PostgreSQL, the pooler and Garage. It app
 | `strata-extract` | binary | The extraction process of 0007. It has no code for a database, a storage or a network. |
 | `strata-dev` | binary | The development issuer of 0021. The `strata` crate does not depend on it (TC-21-17). |
 
-Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): a fifth crate, `strata-tests`, holds the L1 tests. It depends on `strata` and on `strata-dev`, so the tests can sign tokens, and `strata` keeps no dependency on `strata-dev` of any kind (TC-21-17).
+A fifth crate, `strata-tests`, holds the L1 tests. It depends on `strata` and on `strata-dev`, so the tests can sign tokens, and `strata` keeps no dependency on `strata-dev` of any kind (TC-21-17).
 
 `strata api` and `strata worker` run as separate processes and scale separately (ADR 0003). `strata admin` is the operator command of 0003 and 0021. It connects with the role `strata_operator`.
 
@@ -62,12 +62,12 @@ Libraries:
 
 - axum 0.8 and tokio for HTTP,
 - tokio-postgres 0.7 with deadpool-postgres 0.14 for PostgreSQL, and refinery 0.10 for the migrations,
-- `rusty-s3` 0.12 for the signatures of the storage requests (0006). Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): it was `object_store` 0.14. With the feature `aws`, `object_store` adds `aws-lc-rs`, a second crypto backend. With each set of features, `make deny` fails, because `object_store` depends on `chrono` and `humantime`, and each has an advisory that it is not maintained (RUSTSEC-2026-0542, RUSTSEC-2026-0543). `rusty-s3` only signs requests, and the HTTP client of `strata` sends the requests of the API (owner, 2026-11-22),
+- `rusty-s3` 0.12 for the signatures of the storage requests (0006). It only signs requests, and the HTTP client of `strata` sends the requests of the API. 0006 gives the reasons not to use `object_store`,
 - `jsonwebtoken` for tokens, and `clap` for the subcommands.
 
 Queries are checked at run time and by L1 tests, so the build needs no database.
 
-Amended on 2026-11-22 ([#100](https://github.com/sravioli/strata/issues/100)): the prototype [#100](https://github.com/sravioli/strata/issues/100) measured sqlx against tokio-postgres. The rule of the owner was: keep sqlx, unless tokio-postgres is better by 20 % or more for one query shape or more (2026-11-21). The rule applies to p99 latency and to throughput. tokio-postgres was better on the tenant transaction (+115 % to +372 % throughput) and on the batch status read (+61 % to +316 %). This was true on each path, through PgBouncer too. The search and the batch insert did not change. Thus tokio-postgres replaces sqlx, and refinery replaces `sqlx migrate`.
+The prototype [#100](https://github.com/sravioli/strata/issues/100) measured sqlx against tokio-postgres. The rule was: use sqlx, unless tokio-postgres is better by 20 % or more for one query shape or more, on p99 latency or on throughput. tokio-postgres was better on the tenant transaction (+115 % to +372 % throughput) and on the batch status read (+61 % to +316 %). This was true on each path, through PgBouncer too. The search and the batch insert did not change. Thus Strata uses tokio-postgres, and refinery for the migrations.
 
 **Batching rule.** Each step reads or writes its rows with one statement. Examples: the text parts of a revision go in with one `INSERT … SELECT … FROM unnest(…)`, and the batch status read is one `SELECT`. A loop of statements for single rows is not permitted.
 
@@ -75,9 +75,9 @@ Amended on 2026-11-22 ([#100](https://github.com/sravioli/strata/issues/100)): t
 
 ### Identifiers
 
-All identifiers are UUIDs that the database generates with `uuidv7()`. Version 7 UUIDs start with the time, so new rows go to the end of each B-tree index. PostgreSQL 18 added `uuidv7()`, and PostgreSQL 17 does not have it. The skeleton moves the pins of `compose.yaml` and of the `sql` job of CI to PostgreSQL 19, the latest version (owner, 2026-11-21). One change moves both pins. PostgreSQL 19 was released on 2026-11-19. If an image, PgBouncer or sqlx does not work with it yet, the first change uses PostgreSQL 18 and records the reason.
+All identifiers are UUIDs that the database generates with `uuidv7()`. Version 7 UUIDs start with the time, so new rows go to the end of each B-tree index. PostgreSQL 18 added `uuidv7()`, and PostgreSQL 17 does not have it. The skeleton moves the pins of `compose.yaml` and of the `sql` job of CI to PostgreSQL 19, the latest version. One change moves both pins. PostgreSQL 19 was released on 2026-11-19.
 
-Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): one identifier is an exception. `slot_id` of `upload_slots` is a version 4 UUID from `gen_random_uuid()`. It is a random key, and no index of a tenant table holds it.
+One identifier is an exception. `slot_id` of `upload_slots` is a version 4 UUID from `gen_random_uuid()`. It is a random key, and no index of a tenant table holds it.
 
 The proved functions of `core` use `u64` for the identifiers of a tenant and an account. A UUID has 128 bits. The first change of the skeleton changes these fields to `u128`, and the `strata` crate gives the 128 bits of the UUID. The proofs compare identifiers for equality only, so they do not change. The translation and the proofs change in the same pull request (`docs/agents/testing.md`).
 
@@ -107,7 +107,7 @@ These tables are new. Each table that a tenant owns follows the three rules of 0
 | `error_class` | The class of a `Failed` revision (0007, 0006). Null in each other state. |
 | `no_text` | True when a `Ready` revision has no text (`NoText` of 0007) |
 | `status_at` | The time of the last change of the public status (`updated_at` of 0047) |
-| `slot_id` | The key of the row of `upload_slots` of the start. Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)). |
+| `slot_id` | The key of the row of `upload_slots` of the start. |
 | `created_at` | The time of the start |
 
 `text_parts`:
@@ -119,7 +119,7 @@ These tables are new. Each table that a tenant owns follows the three rules of 0
 | `part_text` | At most 64 KB of text |
 | `tsv` | `tsvector`, generated and stored: `to_tsvector('simple', part_text)` |
 
-Index: `create index on text_parts using gin (tenant_id, tsv)`, with the extension `btree_gin`, which has an operator class for `uuid`. Thus a search reads only the index entries of one tenant, and its cost does not depend on the count of tenants (S5 of 0002). Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): under the policy of 0003, PostgreSQL uses the index for `tsv @@ query` only when the function `ts_match_vq` is `leakproof`. Thus the setup of the database marks `ts_match_vq(tsvector, tsquery)` as `leakproof`, as a superuser (owner, 2026-11-22). The columns `location` and `text` became `location_number` and `part_text`, because `sqlfluff` rejects SQL keywords as column names (agent decision, for review in [#122](https://github.com/sravioli/strata/pull/122)). Amended on 2026-11-26 ([#154](https://github.com/sravioli/strata/issues/154)): `strata migrate` checks the mark after the migrations. It cannot set the mark, so it writes a warning that gives the statement for a superuser. The setup step of each deploy stays in [#43](https://github.com/sravioli/strata/issues/43). Text parts exist only for a revision in the state `Ready`. The worker writes them in the transaction that sets `Ready`. The transaction that sets `Superseded` removes them.
+Index: `create index on text_parts using gin (tenant_id, tsv)`, with the extension `btree_gin`, which has an operator class for `uuid`. Thus a search reads only the index entries of one tenant, and its cost does not depend on the count of tenants (S5 of 0002). Under the policy of 0003, PostgreSQL uses the index for `tsv @@ query` only when the function `ts_match_vq` is `leakproof`. Thus the setup of the database marks `ts_match_vq(tsvector, tsquery)` as `leakproof`, as a superuser. The columns are `location_number` and `part_text`, not `location` and `text`, because `sqlfluff` rejects SQL keywords as column names. `strata migrate` checks the mark after the migrations. It cannot set the mark, so it writes a warning that gives the statement for a superuser. The setup step of each deploy stays in [#43](https://github.com/sravioli/strata/issues/43). Text parts exist only for a revision in the state `Ready`. The worker writes them in the transaction that sets `Ready`. The transaction that sets `Superseded` removes them.
 
 `upload_slots` is a global table, as `jobs` is (0005). It holds no tenant content, only a random key and a time:
 
@@ -128,13 +128,13 @@ Index: `create index on text_parts using gin (tenant_id, tsv)`, with the extensi
 | `slot_id` | The primary key, a version 4 UUID. The revision stores it. |
 | `created_at` | The time of the start |
 
-Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the table held `tenant_id`, `document_id` and `revision`. With `select (created_at)` only, the finish could not remove its row: a `delete` needs `select` on each column in its `where`. A test on PostgreSQL 19 gave "permission denied". Thus the row has a random key, and the finish removes the row by that key. The API still cannot read the tenant or the document of a row, because the table has no such column (owner, 2026-11-22).
+The finish removes the row by its random key. A `delete` needs `select` on each column in its `where`, so a key of `tenant_id`, `document_id` and `revision` needs `select` on those columns. The API cannot read the tenant or the document of a row, because the table has no such column.
 
-The start of an upload inserts a row, and the finish removes it. A finish that sets `Failed` with `FileTooLarge` also removes it, because the revision is no longer in `AwaitingUpload` (Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49))). The bound on revisions in `AwaitingUpload` of 0006 counts its rows from the last 2 hours: `select count(*) from upload_slots where created_at > now() - interval '2 hours'`. A count of `revisions` cannot give that number, because the policy of 0003 shows a role only the rows of one tenant. A task removes rows older than 2 hours. It needs no tenant context, because the table is global.
+The start of an upload inserts a row, and the finish removes it. A finish that sets `Failed` with `FileTooLarge` also removes it, because the revision is then not in `AwaitingUpload`. The bound on revisions in `AwaitingUpload` of 0006 counts its rows from the last 2 hours: `select count(*) from upload_slots where created_at > now() - interval '2 hours'`. A count of `revisions` cannot give that number, because the policy of 0003 shows a role only the rows of one tenant. A task removes rows older than 2 hours. It needs no tenant context, because the table is global.
 
 **Revision numbers.** The start of an upload with a `document_id` runs `update documents set last_revision = last_revision + 1 where tenant_id = $1 and document_id = $2 returning last_revision`. The row lock of that update puts two starts for one document in sequence, so each gets its own number. A start with no `document_id` inserts the document with `last_revision = 1`.
 
-**Roles and grants.** The roles are the four roles of 0003. `strata_api` gets `select`, `insert` and `update` on `documents` and `revisions`, and `select` on `text_parts`. It gets `insert` and `select (state)` on `jobs` (0005, TC-5-08). It gets `insert`, `delete` and `select (slot_id, created_at)` on `upload_slots`. Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): it was `select (created_at)`, see `upload_slots` above. `strata_worker` gets `select` and `update` on `revisions`, and `select`, `insert` and `delete` on `text_parts`. It gets `select` and `update (ready_revision)` on `documents`, because a row lock with `for update` needs the `update` privilege on one column or more. It gets `select`, `update` and `delete` on `jobs`. Implementation writes these grants in the migrations, and an L1 test checks each grant that this list does not give.
+**Roles and grants.** The roles are the four roles of 0003. `strata_api` gets `select`, `insert` and `update` on `documents` and `revisions`, and `select` on `text_parts`. It gets `insert` and `select (state)` on `jobs` (0005, TC-5-08). It gets `insert`, `delete` and `select (slot_id, created_at)` on `upload_slots`. `strata_worker` gets `select` and `update` on `revisions`, and `select`, `insert` and `delete` on `text_parts`. It gets `select` and `update (ready_revision)` on `documents`, because a row lock with `for update` needs the `update` privilege on one column or more. It gets `select`, `update` and `delete` on `jobs`. Implementation writes these grants in the migrations, and an L1 test checks each grant that this list does not give.
 
 ### The lifecycle of a revision
 
@@ -185,7 +185,7 @@ The types in the `strata` crate make the rules of 0004 hold at compile time:
 - `IdentityTx` wraps a transaction on the primary. Its only methods read the issuer binding, read or create the account, and read the two statuses (0021, steps 7 to 10).
 - `Allowed` is a value that only `allowed(decision: Decision) -> Option<Allowed>` makes, and only from `Decision::Allow`. A `Scope` comes only from `authorized_scope` (0004).
 - `IdentityTx::into_tenant(self, Allowed or Scope) -> TenantTx` is the one way to open a tenant transaction. It sets `app.tenant_id` with `set_config(…, true)` (0003).
-- Each query function takes `&mut TenantTx`. No query function takes a pool or a connection. Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): a query function that ends the transaction with its statement takes `TenantTx` by value. It sends `commit` with the statement (the pipelining rule). The rule applies to the tenant-owned tables. The cleanup of the global tables `jobs` and `upload_slots` takes a connection of its role, because it needs no tenant context.
+- Each query function takes `&mut TenantTx`. No query function takes a pool or a connection. A query function that ends the transaction with its statement takes `TenantTx` by value. It sends `commit` with the statement (the pipelining rule). The rule applies to the tenant-owned tables. The cleanup of the global tables `jobs` and `upload_slots` takes a connection of its role, because it needs no tenant context.
 - The worker has `ClaimTx`. It reads the job, sets the tenant context of the job and reads the tenant status. Then `job_step` and `authorize` decide, and `ClaimTx::into_tenant` gives the `TenantTx` of the job (0004).
 
 The test helper `tenant_tx(tenant)` opens a tenant transaction for tests through the same function. Tests do not open one another way (0003).
@@ -202,7 +202,7 @@ Each route of a revision is under the path of its status, `/v1/documents/{docume
 
 The start rejects a size above 100 MB with `413`, so the client learns early. The finish still checks the real size of the object, because the signed URL cannot limit it (0006).
 
-The finish runs in one tenant transaction. It locks the revision with `select … for update`, and applies `revision_step` with `Finish` or `FinishTooLarge`. It creates the job only when the revision changes from `AwaitingUpload` to `Uploaded`. It removes the row of `upload_slots` when the revision leaves `AwaitingUpload`, to `Uploaded` or to `Failed` with `FileTooLarge` (Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49))). Thus a second finish, or two finishes at the same time, create one job only (0006).
+The finish runs in one tenant transaction. It locks the revision with `select … for update`, and applies `revision_step` with `Finish` or `FinishTooLarge`. It creates the job only when the revision changes from `AwaitingUpload` to `Uploaded`. It removes the row of `upload_slots` when the revision leaves `AwaitingUpload`, to `Uploaded` or to `Failed` with `FileTooLarge`. Thus a second finish, or two finishes at the same time, create one job only (0006).
 
 ### Extraction in the skeleton
 
@@ -227,15 +227,16 @@ The worker checks it as 0007 says. It splits a block above 64 KB at the last whi
 - `q` is 1 to 1,000 characters. `limit` is 1 to 100, and 20 when it is absent. Other values get `400`.
 - The body rules of the batch route of 0047 apply: no `Content-Type` gives `400`, another media type gives `415`, and a body above 16 KB gives `413`.
 - The query is `websearch_to_tsquery('simple', $q)`. That function never raises a syntax error on user input. Quotes give a phrase, `or` gives either word, and `-word` excludes a word.
-- The search reads `text_parts` of the scope of the caller only. It ranks each part with `ts_rank`. It keeps the best part of each document, and returns at most `limit` documents, best first. Amended on 2026-11-25 ([#145](https://github.com/sravioli/strata/issues/145)): the search keeps the best part of each location, and returns at most `limit` hits, best first (tech design 0145).
+- The search reads `text_parts` of the scope of the caller only. It ranks each part with `ts_rank`. It keeps the best part of each location, and returns at most `limit` hits, best first (tech design 0145).
 
 The response:
 
 ```json
-{"results": [{"document_id": "7b1e…", "revision": 2, "score": 0.42, "location": {"kind": "page", "number": 3}}]}
+{"results": [{"document_id": "7b1e…", "revision": 2, "score": 0.42, "location": {"kind": "page", "number": 3},
+  "text": [{"t": "the "}, {"t": "bravo", "match": true}, {"t": " team"}]}]}
 ```
 
-The response has no snippets and no pages of results. The design of the search path ([#73](https://github.com/sravioli/strata/issues/73)) decides them, and also ranking other than `ts_rank`. Amended on 2026-11-25 ([#145](https://github.com/sravioli/strata/issues/145)): each hit has a snippet (tech design 0145). #73 still decides the pages of results and the ranking.
+Each hit has a snippet in `text` (tech design 0145). The response has no pages of results. The design of the search path ([#73](https://github.com/sravioli/strata/issues/73)) decides them, and also ranking other than `ts_rank`.
 
 The search must rank each match in the tenant. Thus its cost grows with the count of matches in one tenant, and S5 of 0002 does not hold for it. The search has a statement timeout of 2 seconds, and a timeout gives `503` with `Retry-After` (S4 of 0002). [#73](https://github.com/sravioli/strata/issues/73) must remove this limit before M2 ends.
 
@@ -249,19 +250,19 @@ The search must rank each match in the tenant. Thus its cost grows with the coun
 | Wait for a connection | 0002 | 2 s, then `503` with `Retry-After: 1` | Below the p99 target of 1 s plus one retry |
 | Requests that one API process handles at the same time | 0002 | 256 | 13 requests for each connection, for short queries |
 | Size of a request body | 0002 | 16 KB, the limit of 0047 | The API has no large JSON body |
-| Time of a request body | 0047 | 10 seconds, then `408`. Amended on 2026-11-26 ([#154](https://github.com/sravioli/strata/issues/154)). | A slow body holds a permit of the bound of requests |
-| TLS to PostgreSQL | 0049 | rustls. The `sslmode` of `STRATA_DATABASE_URL` decides: `prefer` by default, `require` for a deployment. The certificate must chain to a root of the system. Amended on 2026-11-26 ([#154](https://github.com/sravioli/strata/issues/154)). | The skeleton had no TLS. A deployment needs it |
+| Time of a request body | 0047 | 10 seconds, then `408`. | A slow body holds a permit of the bound of requests |
+| TLS to PostgreSQL | 0049 | rustls. The `sslmode` of `STRATA_DATABASE_URL` decides: `prefer` by default, `require` for a deployment. The certificate must chain to a root of the system. | The skeleton had no TLS. A deployment needs it |
 | Lease | 0005 | 300 s, the value in `job.rs` | Longer than two extractions of 120 s |
 | Renewal of a lease | 0005 | Each 100 s | Three renewals in each lease |
 | Poll of a worker with no job | 0005 | 1 s, two times longer after each empty poll, up to 10 s | Fast work when jobs arrive, few queries when the queue is empty |
 | Jobs that one worker runs at the same time, and extraction processes of one worker | 0005, 0007 | 2 | Two sandboxes of 1 GB on a small machine |
 | Bound on `Waiting` jobs | 0005 | 20,000 | About 2 hours of uploads at the ceiling of 10,000 each hour (ADR 0003) |
-| Start body | 0006, 0047 | `file_name` and `content_type` have 1 to 1,024 characters. `size` is an integer from 0 to 104,857,600 (100 MB). A size above 100 MB gives `413`. Each other wrong value gives `400`. The body rules of 0047 apply: no `Content-Type` gives `400`, another media type gives `415`, and a body above 16,384 bytes gives `413`. Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)). | The owner decided the limits on 2026-11-22. Each route with a JSON body has the same body rules. |
-| `Retry-After` of a start at a bound | 0005, 0006 | 60 s. Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)). | The owner decided it on 2026-11-22. |
+| Start body | 0006, 0047 | `file_name` and `content_type` have 1 to 1,024 characters. `size` is an integer from 0 to 104,857,600 (100 MB). A size above 100 MB gives `413`. Each other wrong value gives `400`. The body rules of 0047 apply: no `Content-Type` gives `400`, another media type gives `415`, and a body above 16,384 bytes gives `413`. | Each route with a JSON body has the same body rules. |
+| `Retry-After` of a start at a bound | 0005, 0006 | 60 s. | |
 | Bound on revisions in `AwaitingUpload`, for all tenants | 0006 | 5,000, counted in `upload_slots` | Above the approximately 2,700 uploads that 15 minutes hold at the ceiling. Objects that are not finished then hold approximately 500 GB, when each client sends the size that it declared. The signed URL cannot limit the real size (0006), so a client can put more. |
 | Cleanup | 0005, 0006 | Each 60 s, 1,000 rows each batch | Done jobs after 24 hours, and rows of `upload_slots` after 2 hours. The cleanup of revisions in `AwaitingUpload` and of the objects of `Superseded` revisions waits for its principal ([#69](https://github.com/sravioli/strata/issues/69)). |
 | Token buckets of one API process | 0047 | 100,000, least recently used goes first | Ten buckets for each of the 10,000 accounts of C1 (ADR 0003) |
-| Fixed list of error classes of a job | 0005 | `NoError`, `TenantNotActive`, `LeaseExpired`, `JobFailed`, the list in `job.rs` | The class of an extraction goes to the revision. See the amended note in 0005. |
+| Fixed list of error classes of a job | 0005 | `NoError`, `TenantNotActive`, `LeaseExpired`, `JobFailed`, the list in `job.rs` | The class of an extraction goes to the revision (0005). |
 
 ### Local services and `make dev`
 
@@ -275,7 +276,7 @@ The search must rank each match in the tenant. Thus its cost grows with the coun
 4. `strata admin tenant create acme`, the same for `globex`, the registration of the issuer, and one binding for each tenant.
 5. Start `strata api` and `strata worker` on the host.
 
-Before the first L1 test with Garage, the second change checks two things. The first check: Garage accepts the signed URLs of `rusty-s3` (Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): it was `object_store`). The second check: Garage checks the expiry only when the request arrives (0006).
+Before the first L1 test with Garage, the second change checks two things. The first check: Garage accepts the signed URLs of `rusty-s3`. The second check: Garage checks the expiry only when the request arrives (0006).
 
 ### Operator commands
 
@@ -302,7 +303,7 @@ One OpenSpec change for each step, each in its own pull request, in this order:
 3. The worker and extraction. The claim, the lease, `strata-extract` with `pdftotext` in nsjail, `text_parts` with its index and its grants, the transaction that ends a job, and `strata admin job requeue`.
 4. Search and status. The search route, the status routes of 0047, `make dev`, and TC-49-01.
 
-Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): `text_parts` moves from the fourth change to the third change. The transaction that ends a job writes the text parts when a revision becomes `Ready`. Without the table, the third change sets `Ready` with no text. `strata admin job requeue` is also in the third change, because it belongs to the job lifecycle of 0005 (owner, 2026-11-22).
+`text_parts` is in the third change, because the transaction that ends a job writes the text parts when a revision becomes `Ready`. `strata admin job requeue` is also in the third change, because it belongs to the job lifecycle of 0005.
 
 ## Proof obligations
 
@@ -357,9 +358,9 @@ L0: unit tests cover the split of blocks, the check of the request body and the 
 | TC-49-09 | L1 | Given a revision in `AwaitingUpload` with its object in the storage. When the client sends two finishes at the same time, and then a third. Then the revision is `Uploaded`, it has exactly one job, and each finish answers `202` with the same `Location`. | sravioli, 2026-11-21 | pending |
 | TC-49-10 | L1 | Given the nsjail configuration of `strata-extract`. When the extraction process calls `io_uring_setup`, `io_uring_enter` or `io_uring_register`. Then each call fails, and the process does no I/O through a ring. Reason: seccomp does not see the operations of a ring, so a ring can bypass the seccomp list of 0007. | sravioli, 2026-11-22 | pending |
 
-TC-49-01 is TC-47-11 with the search of a second tenant. The owner decided it on 2026-11-21. It runs in CI also, not only before a release. That is a change to `docs/agents/testing.md` for this one test, and the fourth change makes it.
+TC-49-01 is TC-47-11 with the search of a second tenant. It runs in CI also, not only before a release. That is a change to `docs/agents/testing.md` for this one test, and the fourth change makes it.
 
-Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the third change has TC-49-03. It also checks the clauses of TC-49-02 and TC-49-06 on text parts, with a `select` on `text_parts`. The clauses of TC-49-02 and TC-49-06 on the search come with the search route in the fourth change (owner, 2026-11-22).
+The third change has TC-49-03. It also checks the clauses of TC-49-02 and TC-49-06 on text parts, with a `select` on `text_parts`. The clauses of TC-49-02 and TC-49-06 on the search come with the search route in the fourth change.
 
 ## Drawbacks
 
@@ -370,9 +371,9 @@ Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the
 
 ## Rationale and alternatives
 
-**A skeleton with all formats and both PDF parsers.** It gives a complete extraction at once. But it makes the first path much longer, and a fault between two parts shows later. The owner selected one format in the real sandbox.
+**A skeleton with all formats and both PDF parsers.** It gives a complete extraction at once. But it makes the first path much longer, and a fault between two parts shows later.
 
-**Extraction in the worker process first, and the sandbox later.** It is faster to build. But it breaks the main rule of 0007, and a later change of the security boundary is risky. The owner rejected it.
+**Extraction in the worker process first, and the sandbox later.** It is faster to build. But it breaks the main rule of 0007, and a later change of the security boundary is risky.
 
 **A separate search engine, for example ParadeDB or Tantivy.** BM25 ranks better than `ts_rank`. But it adds a service or an extension, and the tenant policy of 0003 must then also cover it. [#73](https://github.com/sravioli/strata/issues/73) decides the search path of M2.
 
@@ -380,9 +381,9 @@ Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the
 
 **States for "extracted" and "indexed".** They show more progress. But the worker writes the text and the index in one transaction, so no reader can see the state between them. Five states map one to one to the five public statuses.
 
-**Keep the search rows of a `Superseded` revision.** A later restore then needs no extraction. But it costs storage now, and the cleanup of 0006 already removes the file. The owner moved restore to [#101](https://github.com/sravioli/strata/issues/101).
+**Keep the search rows of a `Superseded` revision.** A later restore then needs no extraction. But it costs storage now, and the cleanup of 0006 already removes the file. Restore is [#101](https://github.com/sravioli/strata/issues/101).
 
-**sqlx instead of tokio-postgres and deadpool.** sqlx gives the pool, the migrations and the map of rows in one crate. But it sends one statement at a time, and the prototype [#100](https://github.com/sravioli/strata/issues/100) measured tokio-postgres better by more than 20 % on two query shapes. Amended on 2026-11-22 ([#100](https://github.com/sravioli/strata/issues/100)).
+**sqlx instead of tokio-postgres and deadpool.** sqlx gives the pool, the migrations and the map of rows in one crate. But it sends one statement at a time, and the prototype [#100](https://github.com/sravioli/strata/issues/100) measured tokio-postgres better by more than 20 % on two query shapes.
 
 **`sqlx-cli` for the migrations only.** The SQL files then stay as they are. But each environment then needs one more binary, and its version must agree with the files. refinery puts the migrations in the `strata` binary.
 
@@ -399,42 +400,18 @@ Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the
 
 ## Unresolved questions
 
-The owner answered these questions on 2026-11-21:
-
-1. The skeleton has the real sandbox, with PDF and `pdftotext` only.
-2. The search uses PostgreSQL full-text search with the configuration `simple`.
-3. The revision has five internal states, and the other facts are columns.
-4. Four crates, and one server binary with subcommands.
-5. axum, tokio, sqlx, `object_store` and `jsonwebtoken`. Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): `rusty-s3` replaces `object_store`, see "Crates and processes". The prototype [#100](https://github.com/sravioli/strata/issues/100) checks sqlx with a threshold of 20 %. Amended on 2026-11-22 ([#100](https://github.com/sravioli/strata/issues/100)): tokio-postgres and deadpool-postgres replace sqlx, and refinery replaces `sqlx migrate`.
-6. `make dev`, and development on Linux only.
-7. The revision state function is proved, with the statements of the Proof obligations table.
-8. The agent sets the values of the implementation points, and the owner reviews them in this pull request.
-9. One row for each page, sheet or slide, and a split at 64 KB.
-10. `QUERY /v1/search`, with one result for each document and no snippets. Amended on 2026-11-25 ([#145](https://github.com/sravioli/strata/issues/145)): one hit for each matching location, with a snippet (tech design 0145).
-11. The search rows of a `Superseded` revision go. Restore is [#101](https://github.com/sravioli/strata/issues/101).
-12. The test case TC-49-01, which also runs in CI.
-13. Each step reads or writes its rows with one statement.
-14. The skeleton uses PostgreSQL 19, the latest version, and `core` uses `u128` for identifiers.
-15. A global table `upload_slots` counts the revisions in `AwaitingUpload` for the bound of 0006.
-16. PgBouncer in transaction mode is in `compose.yaml`, and `strata api` and `strata worker` connect through it.
-17. The upload routes are `POST /v1/documents`, `POST /v1/documents/{document_id}/revisions` and `POST /v1/documents/{document_id}/revisions/{revision}/finish`.
-18. The owner approved the values in "Values that the accepted designs left to implementation", and the limit of 1 to 1,000 characters on `q`.
-19. The owner approved the amended notes in 0005, 0006, 0047, ADR 0009 and 0048.
-20. The skeleton does not clean up revisions in `AwaitingUpload` or the objects of `Superseded` revisions. That cleanup waits for its principal in [#69](https://github.com/sravioli/strata/issues/69). Until then, such revisions and their objects stay. The issue #69 records this.
-21. The owner approved the test cases TC-49-02 to TC-49-09.
-22. The owner approved the amendment of 2026-11-22 ([#100](https://github.com/sravioli/strata/issues/100)). It has tokio-postgres with deadpool-postgres, and refinery with the subcommand `strata migrate`. It also has the pipelining rule and the test case TC-49-10.
+None.
 
 Implementation resolves these points:
 
 - The exact SQL of the migrations, the grants and the policies, with the policy text of 0003 and 0021 (TC-3-06).
 - The PgBouncer image and its pin.
-- The nsjail configuration and the seccomp list for `pdftotext` ([#103](https://github.com/sravioli/strata/issues/103) completes the list).
-  Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): nsjail has no release binaries. A script builds nsjail 3.6, the latest tag, from source at the pinned commit `f78475530b46d0186111a9096b30725f816b55fe`. `make setup` and CI use the same script. If the CI runner blocks the user namespaces of nsjail, CI loads an AppArmor profile that permits user namespaces for the nsjail binary only. CI does not set `kernel.apparmor_restrict_unprivileged_userns` to 0 (owner, 2026-11-22). The control group limits of 0007 work with no root only in a delegated cgroup that holds no process. Thus the worker runs each extraction in a child cgroup of the delegated cgroup of the setting `STRATA_CGROUP`. A failure of nsjail itself (exit 255) is a normal failure of the job, with no change to the revision (owner, 2026-11-22).
+- The nsjail configuration and the seccomp list for `pdftotext` ([#103](https://github.com/sravioli/strata/issues/103) completes the list). nsjail has no release binaries. A script builds nsjail 3.6, the latest tag, from source at the pinned commit `f78475530b46d0186111a9096b30725f816b55fe`. `make setup` and CI use the same script. If the CI runner blocks the user namespaces of nsjail, CI loads an AppArmor profile that permits user namespaces for the nsjail binary only. CI does not set `kernel.apparmor_restrict_unprivileged_userns` to 0. The control group limits of 0007 work with no root only in a delegated cgroup that holds no process. Thus the worker runs each extraction in a child cgroup of the delegated cgroup of the setting `STRATA_CGROUP`. A failure of nsjail itself (exit 255) is a normal failure of the job, with no change to the revision.
 - The checks of Garage (0006).
 
 These questions belong to later designs:
 
-- Snippets, pages of results, ranking and the cost of a search in a large tenant ([#73](https://github.com/sravioli/strata/issues/73)). Amended on 2026-11-25 ([#145](https://github.com/sravioli/strata/issues/145)): tech design 0145 decides the snippets.
+- Pages of results, ranking and the cost of a search in a large tenant ([#73](https://github.com/sravioli/strata/issues/73)). Tech design 0145 decides the snippets.
 - Restore of an earlier revision ([#101](https://github.com/sravioli/strata/issues/101)).
 - The rules for several revisions of one document in Lean ([#78](https://github.com/sravioli/strata/issues/78)).
 - Metrics for each bound ([#61](https://github.com/sravioli/strata/issues/61)).
@@ -445,3 +422,15 @@ These questions belong to later designs:
 - Other formats ([#102](https://github.com/sravioli/strata/issues/102)) and PDFium ([#103](https://github.com/sravioli/strata/issues/103)) add rows to the output of `strata-extract`, with no change to the search.
 - The chunks for embeddings (M2, [#70](https://github.com/sravioli/strata/issues/70)) can start from the text parts.
 - The hostile-input corpus ([#48](https://github.com/sravioli/strata/issues/48)) runs on `strata-extract` after the third change.
+
+## Changelog
+
+- 2026-11-21: Created (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-22: Replaced sqlx with tokio-postgres, deadpool-postgres and refinery, and added the pipelining rule (#100, [diff](https://github.com/sravioli/strata/pull/114/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-22: Added the crate `strata-tests` (#49, [diff](https://github.com/sravioli/strata/pull/115/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-22: Replaced `object_store` with `rusty-s3`, gave `upload_slots` a random key, and set its grants (#49, [diff](https://github.com/sravioli/strata/pull/119/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-22: Moved `text_parts` to the third change, marked `ts_match_vq` as `leakproof`, and built nsjail from source (#49, [diff](https://github.com/sravioli/strata/pull/122/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-25: Returned one search hit for each matching location, with a snippet (#145, [diff](https://github.com/sravioli/strata/pull/147/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-26: Checked the `leakproof` mark in `strata migrate`, limited the time of a request body, and added TLS to PostgreSQL (#154, [diff](https://github.com/sravioli/strata/pull/155/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).

@@ -23,7 +23,7 @@ Non-goals:
 
 ## Background and references
 
-Issue [#6](https://github.com/sravioli/strata/issues/6) first recommended Azure Blob Storage as the first backend. On 2026-11-18 the owner required a storage that is free and open-source. Earlier, the owner said that Strata can support more than one storage backend (map [#1](https://github.com/sravioli/strata/issues/1)).
+The storage must be free and open-source (O1). Strata can support more than one storage backend (map [#1](https://github.com/sravioli/strata/issues/1)).
 
 The Rust crate `object_store` (Apache Arrow project, version 0.14.2) gives one API for many backends. It supports Amazon S3 and S3-compatible servers, Azure Blob Storage, Google Cloud Storage, local disk and memory. Its `Signer` trait creates signed URLs. These types implement `Signer`: `AmazonS3`, `GoogleCloudStorage` and `MicrosoftAzure`. `LocalFileSystem` and `InMemory` do not implement it. For Azure, a credential from Microsoft Entra ID gives a user delegation SAS, so no account key is necessary.
 
@@ -66,8 +66,8 @@ Quantities:
 
 - 10,000 uploads each hour at the ceiling, which is approximately 3 each second (ADR 0003).
 - 5,000,000 documents in the test corpus (ADR 0003).
-- The average size of a file is not measured. This design assumes 5 MB (owner, 2026-11-18). Then the corpus is approximately 25 TB, before replication.
-- The maximum file size is 100 MB (owner, 2026-11-18).
+- The average size of a file is not measured. This design assumes 5 MB, until a sample of real files replaces it. Then the corpus is approximately 25 TB, before replication.
+- The maximum file size is 100 MB.
 
 The assumption of 5 MB comes from estimates of usual sizes, not from a measurement:
 
@@ -83,15 +83,15 @@ A sample of real files from a product, for example "alpha", replaces this assump
 
 ## Proposed design
 
-### One interface: `object_store` and the S3 API
+### One interface: `rusty-s3` and the S3 API
 
-Strata uses the traits `ObjectStore` and `Signer` of the crate `object_store`. It does not write its own storage interface. The configuration selects the backend.
+The crate `rusty-s3` 0.12 signs the S3 requests. The API signs a PUT URL for a client. It also signs its own requests that read the size of an object and remove an object. The HTTP client of `strata` sends them. Strata has a small storage module of its own, for the S3 API only. The configuration selects the server.
 
-Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the crate `rusty-s3` 0.12 replaces `object_store` (owner, 2026-11-22). With the feature `aws`, `object_store` adds `aws-lc-rs`, a second crypto backend. With each set of features, `make deny` fails, because `object_store` depends on `chrono` and `humantime`, and each has an advisory that it is not maintained (RUSTSEC-2026-0542, RUSTSEC-2026-0543). `rusty-s3` signs S3 requests only. The API signs a PUT URL for a client. It also signs its own requests that read the size of an object and remove an object. The HTTP client of `strata` sends them. Strata has a small storage module of its own, for the S3 API only. Each S3-compatible server is still a change of configuration. Azure Blob Storage now needs its own client.
+Strata does not use `object_store`. With the feature `aws`, `object_store` adds `aws-lc-rs`, a second crypto backend. With each set of features, `make deny` fails, because `object_store` depends on `chrono` and `humantime`, and each has an advisory that it is not maintained (RUSTSEC-2026-0542, RUSTSEC-2026-0543).
 
-The first backend is a free and open-source server that uses the S3 API, through the `AmazonS3` type of the crate. The first server is Garage. The owner accepted it, with its licence AGPLv3, on 2026-11-18. Each server and cloud service with an S3 API can replace it with a change of configuration. Azure Blob Storage stays possible through the `MicrosoftAzure` type, with a user delegation SAS.
+The first backend is a free and open-source server that uses the S3 API. The first server is Garage, with its licence AGPLv3. Strata uses Garage as a separate server and does not change it. Each server and cloud service with an S3 API can replace it with a change of configuration. Azure Blob Storage needs its own client, because `rusty-s3` has no Azure signer.
 
-A backend must implement `Signer`. Thus local disk and memory are not backends for the API. Development and tests use the same server as production, in a container.
+A backend must accept the signed URLs of the S3 API. Thus local disk and memory are not backends for the API. Development and tests use the same server as production, in a container.
 
 ### Upload
 
@@ -109,17 +109,17 @@ client               API                       storage          database
   |<------------------| 202 Accepted              |                 |
 ```
 
-1. **Start.** The client sends the file name, the content type and the size. It can also send the `document_id` of a document that exists. Then the revision is the next revision of that document. With no `document_id`, the API creates a new document, and the revision is revision 1. The API calls `authorize` for `UploadDocument`. A `document_id` of a different tenant gives the same answer as a document that does not exist. The API checks the bound on `Waiting` jobs (ADR 0004) and the bound on revisions in `AwaitingUpload` (see "Removal"). It rejects a declared size above the maximum with `413`, and creates no revision (Amended on 2026-11-21 ([#49](https://github.com/sravioli/strata/issues/49))). It creates the revision in the state `AwaitingUpload` and returns a signed PUT URL for the key of that revision. The URL expires after 15 minutes. The time limits the start of the PUT, not its length. The storage checks the expiry when the request arrives, and a transfer that starts in time continues to its end. Thus a slow transfer of 100 MB does not fail.
+1. **Start.** The client sends the file name, the content type and the size. It can also send the `document_id` of a document that exists. Then the revision is the next revision of that document. With no `document_id`, the API creates a new document, and the revision is revision 1. The API calls `authorize` for `UploadDocument`. A `document_id` of a different tenant gives the same answer as a document that does not exist. The API checks the bound on `Waiting` jobs (ADR 0004) and the bound on revisions in `AwaitingUpload` (see "Removal"). It rejects a declared size above the maximum with `413`, and creates no revision. It creates the revision in the state `AwaitingUpload` and returns a signed PUT URL for the key of that revision. The URL expires after 15 minutes. The time limits the start of the PUT, not its length. The storage checks the expiry when the request arrives, and a transfer that starts in time continues to its end. Thus a slow transfer of 100 MB does not fail.
 2. **Send.** The client sends the bytes to the storage with the URL. The URL permits a PUT of one key only.
-3. **Finish.** The client tells the API that the upload is complete. The API reads the size of the object from the storage. If the object does not exist, the API answers `409 Conflict` and changes nothing (Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49))). If the size is above the maximum, the API removes the object, sets the revision to `Failed` with the class `FileTooLarge`, and rejects the upload. Otherwise one transaction sets the revision to `Uploaded` and creates its `ProcessDocument` job (O6). A "finish" of a revision that is `superseded` creates no job, and gives the same answer (Amended on 2026-11-21 ([#47](https://github.com/sravioli/strata/issues/47))).
+3. **Finish.** The client tells the API that the upload is complete. The API reads the size of the object from the storage. If the object does not exist, the API answers `409 Conflict` and changes nothing. If the size is above the maximum, the API removes the object, sets the revision to `Failed` with the class `FileTooLarge`, and rejects the upload. Otherwise one transaction sets the revision to `Uploaded` and creates its `ProcessDocument` job (O6). A "finish" of a revision that is `superseded` creates no job, and gives the same answer.
 
 A second "finish" for the same revision changes nothing and gives the same answer. Thus a client can try again after a network failure.
 
-The `Signer` of `object_store` signs no headers, so its signed URL cannot limit the size of an upload. Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the PUT URL of `rusty-s3` signs only the header `host`, so the same reason applies. The S3 API can sign a `content-length` header, but reports say that Garage rejects a signed `content-length`. Thus the check of step 3 is the limit (O7). A client can put a large object in its own key. That object never becomes part of the corpus, and step 3 or the cleanup removes it.
+The PUT URL of `rusty-s3` signs only the header `host`, so it cannot limit the size of an upload. The S3 API can sign a `content-length` header, but reports say that Garage rejects a signed `content-length`. Thus the check of step 3 is the limit (O7). A client can put a large object in its own key. That object never becomes part of the corpus, and step 3 or the cleanup removes it.
 
-Amended on 2026-11-26 ([#154](https://github.com/sravioli/strata/issues/154)): the URL permits more PUTs until it expires, also after the finish. Thus the finish keeps the `ETag` of the object that it checked, in `revisions.etag`. The worker reads the object with `If-Match` and that `ETag`. If the object changed after the finish, the revision becomes `Failed` with `MalformedFile`. Issue [#153](https://github.com/sravioli/strata/issues/153) decides a class of its own. If the object is above the maximum, the revision becomes `Failed` with `FileTooLarge`. In both cases the worker removes the object after the end of the job. Thus a second PUT never reaches the corpus, and its object does not stay.
+The URL permits more PUTs until it expires, also after the finish. Thus the finish keeps the `ETag` of the object that it checked, in `revisions.etag`. The worker reads the object with `If-Match` and that `ETag`. If the object changed after the finish, the revision becomes `Failed` with `MalformedFile`. Issue [#153](https://github.com/sravioli/strata/issues/153) decides a class of its own. If the object is above the maximum, the revision becomes `Failed` with `FileTooLarge`. In both cases the worker removes the object after the end of the job. Thus a second PUT never reaches the corpus, and its object does not stay.
 
-Amended on 2026-11-26 ([#154](https://github.com/sravioli/strata/issues/154)): the HEAD of step 3 runs between two transactions. The finish reads the revision and ends its transaction. Then it reads the size and the `ETag`. Then it does the steps of the identity design again ([#21](https://github.com/sravioli/strata/issues/21)), locks the revision, and writes only if the revision is still `AwaitingUpload`. Thus a slow storage holds no connection of the pool and no row lock.
+The HEAD of step 3 runs between two transactions. The finish reads the revision and ends its transaction. Then it reads the size and the `ETag`. Then it does the steps of the identity design again ([#21](https://github.com/sravioli/strata/issues/21)), locks the revision, and writes only if the revision is still `AwaitingUpload`. Thus a slow storage holds no connection of the pool and no row lock.
 
 ### Keys
 
@@ -133,13 +133,11 @@ The client asks the API for a file. The API calls `authorize` for `ReadDocument`
 
 `DeleteDocument` marks the document as removed in the database. The search stops to find it at once. In the same transaction, the API creates a job of a new kind, `RemoveFiles`, which removes each file of the document from the storage. A second run of `RemoveFiles` gives the same result, because the removal of a key that does not exist is not an error (ADR 0004, Q4).
 
-A cleanup task removes revisions in the state `AwaitingUpload` that are older than 2 hours, and their objects (O9). The walking skeleton does not run this cleanup. It waits for the principal of the cleanup task in [#69](https://github.com/sravioli/strata/issues/69) (Amended on 2026-11-21 ([#49](https://github.com/sravioli/strata/issues/49))). For a revision that is `superseded`, it removes only the object and keeps the revision (Amended on 2026-11-21 ([#47](https://github.com/sravioli/strata/issues/47))). A PUT must start in the 15 minutes of its URL, so 2 hours leaves a margin for a slow transfer.
+A cleanup task removes revisions in the state `AwaitingUpload` that are older than 2 hours, and their objects (O9). The walking skeleton does not run this cleanup. It waits for the principal of the cleanup task in [#69](https://github.com/sravioli/strata/issues/69). For a revision that is `superseded`, it removes only the object and keeps the revision. A PUT must start in the 15 minutes of its URL, so 2 hours leaves a margin for a slow transfer.
 
 The count of revisions in `AwaitingUpload` has a bound for all tenants (ADR 0003, S3). At the bound, the start of an upload gets 503 with `Retry-After`. Each such revision can hold an object of any size until the cleanup. Thus the bound and the cleanup time limit the storage of unfinished uploads. The bound is not for each tenant, because Strata does not limit the load of one tenant (ADR 0003).
 
-Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): the cleanup time was 24 hours, and the count had no bound. `FileTooLarge` and the field `document_id` are also new.
-
-`RemoveFiles` and the cleanup task need a principal and an action. A `RemoveFiles` job is a job principal with the action `RemoveDocumentFiles` of ADR 0002 (Amended on 2026-11-21 ([#69](https://github.com/sravioli/strata/issues/69))). Issue [#69](https://github.com/sravioli/strata/issues/69) decides the principal of the cleanup task.
+`RemoveFiles` and the cleanup task need a principal and an action. A `RemoveFiles` job is a job principal with the action `RemoveDocumentFiles` of ADR 0002. Issue [#69](https://github.com/sravioli/strata/issues/69) decides the principal of the cleanup task.
 
 ### Credentials
 
@@ -154,11 +152,11 @@ The API and the worker get the storage credentials from the secret store of the 
 
 ## Alternatives considered
 
-**Azure Blob Storage first, as issue [#6](https://github.com/sravioli/strata/issues/6) first recommended.** It needs no server to operate, and `object_store` can sign with a user delegation SAS. Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): `rusty-s3` has no Azure signer, so Azure needs its own client. But it is not free and open-source software, and the owner requires that (O1). It stays possible as a second backend.
+**Azure Blob Storage first.** It needs no server to operate. But it is not free and open-source software (O1), and `rusty-s3` has no Azure signer, so Azure needs its own client. It stays possible as a second backend.
 
 **MinIO.** For years it was the usual self-hosted server with an S3 API. But its community edition has had no binary releases since October 2025, and its repository is archived. Strata would have to build it and fix its security problems.
 
-**SeaweedFS instead of Garage.** Its licence is probably Apache 2.0, which permits more than AGPLv3, and it is made for very many files. But it has more parts to operate, and its presigned URLs need careful configuration behind a reverse proxy. The owner accepted AGPLv3 for Garage, so SeaweedFS stays the next choice if Garage fails the implementation checks.
+**SeaweedFS instead of Garage.** Its licence is probably Apache 2.0, which permits more than AGPLv3, and it is made for very many files. But it has more parts to operate, and its presigned URLs need careful configuration behind a reverse proxy. AGPLv3 is accepted for Garage, so SeaweedFS stays the next choice if Garage fails the implementation checks.
 
 **Local disk or a shared file system.** This is the simplest for one server. But `LocalFileSystem` cannot sign URLs, so the bytes must pass through the API. Also, each copy of the API needs the same shared file system (ADR 0003, S1).
 
@@ -197,7 +195,7 @@ N/A. This design connects services and does not add a function with a rule. L1 t
 ### Developer
 
 - Local development and L1 tests run the storage server in a container, next to PostgreSQL.
-- The crate `object_store` is a new dependency, with the features `aws` and, later, `azure`. Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): the new dependency is `rusty-s3` 0.12, with the feature `rustcrypto` only.
+- The crate `rusty-s3` 0.12 is a new dependency, with the feature `rustcrypto` only.
 
 ## Test cases
 
@@ -207,26 +205,19 @@ L0: unit tests cover the key of each file and the rules of step 3.
 |---|---|---|---|---|
 | TC-6-01 | L1 | Given a signed PUT URL for one key. When a client uses it to write a different key. Then the storage refuses the write. | sravioli, 2026-11-18 | pending |
 | TC-6-02 | L1 | Given a signed PUT URL. When a client uses it after it expires. Then the storage refuses the write. | sravioli, 2026-11-18 | pending |
-| TC-6-03 | L1 | Given an upload of a file above the maximum size. When the client finishes the upload. Then the API rejects it, the object is removed, the revision is `Failed` with `FileTooLarge`, and no job exists. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)). | sravioli, 2026-11-18 | pending |
+| TC-6-03 | L1 | Given an upload of a file above the maximum size. When the client finishes the upload. Then the API rejects it, the object is removed, the revision is `Failed` with `FileTooLarge`, and no job exists. | sravioli, 2026-11-18 | pending |
 | TC-6-04 | L1 | Given an upload that the client started but did not send. When the client finishes the upload. Then the API answers with an error, and no job exists. | sravioli, 2026-11-18 | pending |
 | TC-6-05 | L1 | Given an upload that the client finished. When the client finishes it a second time. Then the API gives the same answer, and one job exists. | sravioli, 2026-11-18 | pending |
 | TC-6-06 | L1 | Given a document of tenant A. When an account of tenant B asks for its download URL. Then the API answers as for a document that does not exist. | sravioli, 2026-11-18 | pending |
 | TC-6-07 | L1 | Given a document with files. When an account removes the document. Then a search does not find it, and after the `RemoveFiles` job no file of the document is in the storage. | sravioli, 2026-11-18 | pending |
-| TC-6-08 | L1 | Given an upload that started 3 hours ago and did not finish. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): it was 25 hours. When the cleanup task runs. Then the revision and its object are removed. | sravioli, 2026-11-18 | pending |
+| TC-6-08 | L1 | Given an upload that started 3 hours ago and did not finish. When the cleanup task runs. Then the revision and its object are removed. | sravioli, 2026-11-18 | pending |
 | TC-6-09 | L2 | Given a deployed Strata with its storage server. When an account uploads a document through the public API and then downloads it. Then the bytes are the same, and the document becomes searchable. | sravioli, 2026-11-18 | pending |
 
 ## Unresolved questions
 
-The owner answered on 2026-11-18:
-
-- Garage is the first server. Its licence, AGPLv3, is accepted. Strata uses Garage as a separate server and does not change it.
-- The maximum file size is 100 MB.
-- A signed URL for an upload expires after 15 minutes, and one for a download after 5 minutes. The time limits the start of a transfer, not its length.
-- The assumed average size of a file is 5 MB, until a sample of real files replaces it.
-
 Implementation resolves these points:
 
-- A check that the Garage S3 API accepts the signed URLs of `rusty-s3` (Amended on 2026-11-22 ([#49](https://github.com/sravioli/strata/issues/49)): it was `object_store`), before the first L1 test.
+- A check that the Garage S3 API accepts the signed URLs of `rusty-s3`, before the first L1 test.
 - A check that Garage, like Amazon S3, checks the expiry of a signed URL only when the request arrives.
 
 These questions belong to later designs:
@@ -234,3 +225,15 @@ These questions belong to later designs:
 - The state machine of a revision with `AwaitingUpload` ([#49](https://github.com/sravioli/strata/issues/49)).
 - Hosting, replication, backups and encryption of the disks (M3, [#61](https://github.com/sravioli/strata/issues/61)).
 - Azure Blob Storage or a different service as a second backend ([#74](https://github.com/sravioli/strata/issues/74)).
+
+## Changelog
+
+- 2026-11-18: Created (#6, [diff](https://github.com/sravioli/strata/pull/26/files#diff-2f7f7795763c96c25ce24648a3545da84bd8dbe71f3a135fc6e8b66f11d1bf31)).
+- 2026-11-21: Linked each deferred item to its issue (#84, [diff](https://github.com/sravioli/strata/pull/84/files#diff-2f7f7795763c96c25ce24648a3545da84bd8dbe71f3a135fc6e8b66f11d1bf31)).
+- 2026-11-21: Checked the size at the finish with `FileTooLarge`, added `document_id`, and removed unfinished uploads after 2 hours with a bound (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-2f7f7795763c96c25ce24648a3545da84bd8dbe71f3a135fc6e8b66f11d1bf31)).
+- 2026-11-21: Used the job action `RemoveDocumentFiles` for a `RemoveFiles` job (#69, [diff](https://github.com/sravioli/strata/pull/90/files#diff-2f7f7795763c96c25ce24648a3545da84bd8dbe71f3a135fc6e8b66f11d1bf31)).
+- 2026-11-21: Let a finish of a `superseded` revision create no job (#47, [diff](https://github.com/sravioli/strata/pull/60/files#diff-2f7f7795763c96c25ce24648a3545da84bd8dbe71f3a135fc6e8b66f11d1bf31)).
+- 2026-11-21: Recorded that the walking skeleton does not run the cleanup of `AwaitingUpload` (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-2f7f7795763c96c25ce24648a3545da84bd8dbe71f3a135fc6e8b66f11d1bf31)).
+- 2026-11-22: Replaced `object_store` with `rusty-s3` (#49, [diff](https://github.com/sravioli/strata/pull/119/files#diff-2f7f7795763c96c25ce24648a3545da84bd8dbe71f3a135fc6e8b66f11d1bf31)).
+- 2026-11-26: Kept the `ETag` of the finish for the read of the worker, and ran the HEAD of the finish between two transactions (#154, [diff](https://github.com/sravioli/strata/pull/155/files#diff-2f7f7795763c96c25ce24648a3545da84bd8dbe71f3a135fc6e8b66f11d1bf31)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-2f7f7795763c96c25ce24648a3545da84bd8dbe71f3a135fc6e8b66f11d1bf31)).

@@ -23,7 +23,7 @@ Non-goals:
 
 ## Background and references
 
-The owner position on issue [#9](https://github.com/sravioli/strata/issues/9) (2026-11-14) is: use Lean as much as possible, to guide developers and agents to the fastest correct implementation.
+The aim of issue [#9](https://github.com/sravioli/strata/issues/9) is: use Lean as much as possible, to guide developers and agents to the fastest correct implementation.
 
 Spike [#8](https://github.com/sravioli/strata/issues/8) tested the route in which Charon and Aeneas translate Rust into Lean, and a proof is about the translated code. Its findings:
 
@@ -136,9 +136,11 @@ A full build of Mathlib in CI is slow. Implementation checks whether the built L
 
 ### The code of the spike
 
-The workspace (issue [#11](https://github.com/sravioli/strata/issues/11)) does not import the code of the spike. The spike measured whether the route works. Its slice of the revision lifecycle was not designed in a tech design, and the owner did not accept it. The workspace starts the core crate with `authorize`, `authorized_scope` and `job_step`, which accepted designs define.
+The workspace (issue [#11](https://github.com/sravioli/strata/issues/11)) does not import the code of the spike. The spike measured whether the route works. Its slice of the revision lifecycle was not designed in a tech design, so it is not accepted. The workspace starts the core crate with `authorize`, `authorized_scope` and `job_step`, which accepted designs define.
 
 The branch of the spike stays as the record of the measurement. It also shows the methods that implementation uses again: `charon --start-from`, the layout of a refinement proof, and the pins. When a design for the revision lifecycle is accepted, its code can start from the slice of the spike.
+
+No second spike runs for the rules of a document with several revisions. They use route 2. A second spike runs only if the model shows that a proof of the loop is worth its cost.
 
 ## Alternatives considered
 
@@ -196,14 +198,7 @@ L0: these checks run in CI on each pull request that changes Rust code of the co
 
 ## Unresolved questions
 
-The owner answered these questions on 2026-11-19:
-
-1. Route 3 is not excluded from v1. The search path at M2 tries it first.
-2. CI uses the prebuilt release of Aeneas, with a check of the SHA-256 and a copy in a Strata release.
-3. The workspace does not import the code of the spike.
-4. No second spike now. The rules of a document with several revisions use route 2. A second spike happens only if the model shows that a proof of the loop is worth its cost.
-5. The crates build on stable. Only the translation uses the nightly of Charon, because Charon cannot run without it.
-6. The verification job runs on each pull request that changes core or Lean code.
+None.
 
 Implementation resolves these points:
 
@@ -216,3 +211,9 @@ These questions belong to later designs:
 - The search path and route 3 (M2, [#73](https://github.com/sravioli/strata/issues/73)).
 - The design of the revision lifecycle with several revisions ([#78](https://github.com/sravioli/strata/issues/78)).
 - Chunk boundaries (M2, [#70](https://github.com/sravioli/strata/issues/70)).
+
+## Changelog
+
+- 2026-11-19: Created (#9, [diff](https://github.com/sravioli/strata/pull/28/files#diff-7b477bfe2e7f0bba184d736a8b9f103681c8757ca4154eff5b0a4670266b893c)).
+- 2026-11-21: Linked each deferred item to its issue (#84, [diff](https://github.com/sravioli/strata/pull/84/files#diff-7b477bfe2e7f0bba184d736a8b9f103681c8757ca4154eff5b0a4670266b893c)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-7b477bfe2e7f0bba184d736a8b9f103681c8757ca4154eff5b0a4670266b893c)).

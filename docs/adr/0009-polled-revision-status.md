@@ -42,4 +42,10 @@ The decision has these parts:
 * Bad, because a `ready` revision can become `superseded` with no notice in v1.
 * Bad, because the limit is not exact with more than one instance.
 * Bad, because a proxy in front of the API must forward the `QUERY` method.
-* The internal states of a revision are `AwaitingUpload`, `Uploaded`, `Ready`, `Failed` and `Superseded`, one for each public status (tech design 0049). Amended on 2026-11-21 ([#49](https://github.com/sravioli/strata/issues/49)): before, the names were not decided.
+* The internal states of a revision are `AwaitingUpload`, `Uploaded`, `Ready`, `Failed` and `Superseded`, one for each public status (tech design 0049).
+
+## Changelog
+
+* 2026-11-21: Created (#47, [diff](https://github.com/sravioli/strata/pull/60/files#diff-4e8453458273852c7efe4e300d6f434a67a5e78522dbe22c40a023dd2a9f5566)).
+* 2026-11-21: Named the internal states of a revision (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-4e8453458273852c7efe4e300d6f434a67a5e78522dbe22c40a023dd2a9f5566)).
+* 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-4e8453458273852c7efe4e300d6f434a67a5e78522dbe22c40a023dd2a9f5566)).

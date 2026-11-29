@@ -27,19 +27,15 @@ Non-goals:
 
 ## Background and references
 
-The owner made two decisions on 2026-11-14:
+These decisions are the base of the design:
 
 - A **tenant** is an organisation. It is a group of several people.
 - An **account** belongs to exactly one tenant. A person who works with two organisations has one account in each.
-
-The owner made seven decisions on 2026-11-15:
-
-- At login, the client sends the name of the tenant, a username and a password. Thus a username is unique in one tenant only. The owner replaced this decision on 2026-11-20 ([#21](https://github.com/sravioli/strata/issues/21)): Strata has no login in v1.
-- Strata is a backend only. A client authenticates each request with a JSON Web Token (JWT).
+- Strata is a backend only, with no login in v1. A client authenticates each request with a JSON Web Token (JWT).
+- In v1, only external identity providers issue access tokens ([#21](https://github.com/sravioli/strata/issues/21)).
 - The total of approximately 50,000 accounts is an estimate and a goal.
-- Who issues the access token is not decided. Milestone M1 decides it. The owner decided on 2026-11-20 ([#21](https://github.com/sravioli/strata/issues/21)): in v1, only external identity providers issue access tokens.
 - When a tenant is not active, the API rejects all of its requests. Strata keeps its data.
-- In v1, an operator creates tenants and accounts with a command. There is no self-service sign-up. The owner replaced the part about accounts on 2026-11-20 ([#21](https://github.com/sravioli/strata/issues/21)): the API creates an account on its first valid request.
+- In v1, an operator creates tenants with a command. There is no self-service sign-up. The API creates an account on its first valid request ([#21](https://github.com/sravioli/strata/issues/21)).
 - Strata must not reveal the names of tenants.
 
 References:
@@ -191,8 +187,6 @@ A token stays valid until its expiry time. The API cannot cancel it earlier. Thu
 4. The API decides the request. With an "allow" decision or a scope, the identity transaction becomes a tenant transaction.
 5. The API runs its queries in that transaction. A read that goes to a replica (ADR 0003, capacity, S2) runs in a second tenant transaction on the replica, with the same tenant.
 
-Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): steps 2 to 5 now agree with the v1 authorization design and the identity provider design.
-
 The API reads no tenant identifier from a different part of the request.
 
 When a request names a row of a different tenant, the query finds no row. The API gives the same response as for an identifier that does not exist.
@@ -224,7 +218,7 @@ This design has one tier: all tenants share one deployment. A tenant that needs 
 
 **One partition for each tenant.** This fails R5.
 
-**A global table of login identities.** An earlier draft of this design had a global table from a login identity to an account. That table needs a login identity that is unique across all tenants. The owner decided that the user gives the tenant name at login, so this design removes the table.
+**A global table of login identities.** A global table from a login identity to an account needs a login identity that is unique across all tenants. Strata has no login in v1, and the token names the tenant, so the table has no use.
 
 **A global `tenants` table.** This is simpler than a policy on `tenants`. But a programming error can then list the names of all tenants. This fails R9.
 
@@ -317,13 +311,11 @@ L3: none. The tenant context adds one statement to each transaction. Later desig
 | TC-3-19 | L2 | Given tenants A and B each own data. When an account of A calls each endpoint of the public API with identifiers of B. Then no response contains data of B or a count that reveals data of B. | sravioli, 2026-11-15 | pending |
 | TC-3-20 | L1 | Given tenants A and B. When a runtime role selects all rows of `tenants` in the tenant context of A. Then the result contains only the row of A. When the role selects with no tenant context. Then the result is empty. | sravioli, 2026-11-15 | pending |
 
-The owner removed test cases TC-3-08 and TC-3-14 on 2026-11-20. They tested the login flow, and v1 has no login flow ([#21](https://github.com/sravioli/strata/issues/21)). The identity provider design has the test cases for tokens and issuer bindings.
+The IDs TC-3-08 and TC-3-14 are not used. v1 has no login flow ([#21](https://github.com/sravioli/strata/issues/21)), and the identity provider design has the test cases for tokens and issuer bindings.
 
 ## Unresolved questions
 
-None. The owner answered the three questions of the first draft on 2026-11-15. The answers are in "Background and references".
-
-The owner deferred one question to milestone M1 on 2026-11-15: does Strata issue the access token, or does an external identity provider issue it? The owner answered it on 2026-11-20 ([#21](https://github.com/sravioli/strata/issues/21)): in v1, only external identity providers issue access tokens.
+None.
 
 Implementation resolves these points:
 
@@ -332,3 +324,11 @@ Implementation resolves these points:
 - The test helper that opens a tenant transaction.
 - The rules for a tenant name: permitted characters and letter case.
 - A test that the prepared statements of the database driver work through the pooler in transaction mode.
+
+## Changelog
+
+- 2026-11-15: Created (#3, [diff](https://github.com/sravioli/strata/pull/13/files#diff-b2fda3f3ea4d7cabec802a2033ea50c3ce7596b01392e76a689221b4dd74d586)).
+- 2026-11-20: Removed the login, and let external identity providers issue the access tokens (#21, [diff](https://github.com/sravioli/strata/pull/51/files#diff-b2fda3f3ea4d7cabec802a2033ea50c3ce7596b01392e76a689221b4dd74d586)).
+- 2026-11-21: Linked each deferred item to its issue (#84, [diff](https://github.com/sravioli/strata/pull/84/files#diff-b2fda3f3ea4d7cabec802a2033ea50c3ce7596b01392e76a689221b4dd74d586)).
+- 2026-11-21: Made the request flow agree with the identity transaction of 0004 and 0021 (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-b2fda3f3ea4d7cabec802a2033ea50c3ce7596b01392e76a689221b4dd74d586)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-b2fda3f3ea4d7cabec802a2033ea50c3ce7596b01392e76a689221b4dd74d586)).

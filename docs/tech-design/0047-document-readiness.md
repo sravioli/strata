@@ -19,7 +19,7 @@ The known facts:
 - v1 has no message bus and no status cache ([#2](https://github.com/sravioli/strata/issues/2), [#5](https://github.com/sravioli/strata/issues/5)).
 - At the design ceiling, clients upload 10,000 revisions each hour ([#2](https://github.com/sravioli/strata/issues/2)).
 
-The owner asked which mechanism other services use. Services that process documents in the background give a status resource that the client reads again. Some also send a notification. The notification never replaces the status resource. See "Prior art".
+Services that process documents in the background give a status resource that the client reads again. Some also send a notification. The notification never replaces the status resource. See "Prior art".
 
 ## Guide-level explanation
 
@@ -41,7 +41,7 @@ The owner asked which mechanism other services use. Services that process docume
 
 A `ready` revision becomes `superseded` when a newer revision of the same document becomes ready. A client that stops at `ready` does not see this change.
 
-`failed` means that the revision ended with a class of the extraction design ([#7](https://github.com/sravioli/strata/issues/7)), or with `FileTooLarge` of the object storage design ([#6](https://github.com/sravioli/strata/issues/6)). Most classes have a cause in the file, for example `UnsupportedFormat`. `ExtractionCrash`, `ExtractionTimeout` and `InvalidOutput` can also come from a fault in Strata, for example a bug in `strata-extract` or a slow machine. Each of these three classes retries one time before the revision becomes `failed` (owner, 2026-11-21). While the job retries, the revision stays `processing`. A problem outside the extraction never shows as `failed`. If the job of a revision is `Parked`, the revision stays `processing`, and an operator requeues the job.
+`failed` means that the revision ended with a class of the extraction design ([#7](https://github.com/sravioli/strata/issues/7)), or with `FileTooLarge` of the object storage design ([#6](https://github.com/sravioli/strata/issues/6)). Most classes have a cause in the file, for example `UnsupportedFormat`. `ExtractionCrash`, `ExtractionTimeout` and `InvalidOutput` can also come from a fault in Strata, for example a bug in `strata-extract` or a slow machine. Each of these three classes retries one time before the revision becomes `failed`. While the job retries, the revision stays `processing`. A problem outside the extraction never shows as `failed`. If the job of a revision is `Parked`, the revision stays `processing`, and an operator requeues the job.
 
 ### Example: one upload
 
@@ -109,7 +109,7 @@ The request body:
   - A different media type gives `415`.
 - A request names 1 to 100 revisions. More than 100 gives `400`. A repeated identifier counts one time.
 - A body larger than 16 KB gives `413`. A body with 100 revisions is approximately 7 KB.
-- A body that does not arrive in 10 seconds gives `408`. Amended on 2026-11-26 ([#154](https://github.com/sravioli/strata/issues/154)). A request holds a permit of the bound of requests (0049) while its body arrives. Without the limit, slow bodies can hold each permit.
+- A body that does not arrive in 10 seconds gives `408`. A request holds a permit of the bound of requests (0049) while its body arrives. Without the limit, slow bodies can hold each permit.
 - The response has a list with one entry for each revision that the API found. Each entry has the fields of the single response.
 - The list omits a revision that does not exist or that belongs to a different tenant. Thus the response does not show that a revision of a different tenant exists.
 - Each response of this route has the header `Accept-Query: application/json`.
@@ -141,9 +141,9 @@ An order of precedence between `failed` and `superseded` is not sufficient. With
 
 For a `superseded` revision, `updated_at` is the time when the newer revision became ready.
 
-The design of the walking skeleton ([#49](https://github.com/sravioli/strata/issues/49)) defines the revision lifecycle and its internal state names. This map uses those names. The five public statuses do not change. Amended on 2026-11-21 ([#49](https://github.com/sravioli/strata/issues/49)): before, the states `Ready` and `Superseded` had no names.
+The design of the walking skeleton ([#49](https://github.com/sravioli/strata/issues/49)) defines the revision lifecycle and its internal state names. This map uses those names. The five public statuses do not change.
 
-A revision with the class `NoText` is `ready` ([#7](https://github.com/sravioli/strata/issues/7)), with `no_text` set to `true`. It supersedes an older revision in the same way as each other revision. The owner decided this on 2026-11-21, because the newest file is the file that the account uploaded. Thus a search does not find the text of the older revision.
+A revision with the class `NoText` is `ready` ([#7](https://github.com/sravioli/strata/issues/7)), with `no_text` set to `true`. It supersedes an older revision in the same way as each other revision, because the newest file is the file that the account uploaded. Thus a search does not find the text of the older revision.
 
 ### Retry-After
 
@@ -251,7 +251,7 @@ L3: none in this design. TC-2-01 of the capacity design measures the read load. 
 
 ## Rationale and alternatives
 
-**Webhooks in v1.** The owner leaned to this option. Webhooks need an outbox, signatures, retries, protection against server-side request forgery, and the management of URLs. The walking skeleton is the shortest path from upload to search, and each of these parts adds to it. A webhook is also not reliable alone, so the status resource must exist. The owner chose polling first and webhooks later ([#52](https://github.com/sravioli/strata/issues/52)) on 2026-11-20.
+**Webhooks in v1.** Webhooks need an outbox, signatures, retries, protection against server-side request forgery, and the management of URLs. The walking skeleton is the shortest path from upload to search, and each of these parts adds to it. A webhook is also not reliable alone, so the status resource must exist. Webhooks come later ([#52](https://github.com/sravioli/strata/issues/52)).
 
 **Server-sent events.** Each waiting client keeps one connection open. With no message bus, the API must read the database to know when to send. The clients are backends, not browsers. Rejected for v1, and tracked for browser clients ([#55](https://github.com/sravioli/strata/issues/55)).
 
@@ -283,15 +283,10 @@ L3: none in this design. TC-2-01 of the capacity design measures the read load. 
 
 ## Unresolved questions
 
-The owner answered on 2026-11-21:
-
-- A `ready` revision shows `no_text`. A `NoText` revision supersedes an older revision.
-- `ExtractionCrash`, `ExtractionTimeout` and `InvalidOutput` each retry one time before the revision becomes `failed`. These classes can come from a fault in Strata too. The extraction design ([#7](https://github.com/sravioli/strata/issues/7)) and ADR 0006 now say so.
-- The test cases above.
+None.
 
 Implementation resolves these points:
 
-- The internal state names of the revision lifecycle, in the design of [#49](https://github.com/sravioli/strata/issues/49).
 - The configured bound on the number of token buckets.
 - The route for `QUERY` in the HTTP framework. axum 0.8.9 has no method filter for `QUERY`, so the route can need a check of the method in the handler.
 
@@ -303,3 +298,11 @@ Each item has an issue:
 - Rate limits for each account on all routes: [#53](https://github.com/sravioli/strata/issues/53).
 - A revision list filtered by state: [#54](https://github.com/sravioli/strata/issues/54).
 - Status push to browser clients: [#55](https://github.com/sravioli/strata/issues/55).
+
+## Changelog
+
+- 2026-11-21: Created (#47, [diff](https://github.com/sravioli/strata/pull/60/files#diff-94f1276550d765d117e777fe2b5f5ccfd2b9a39ededd30655808e08f586d5ec8)).
+- 2026-11-21: Used the internal state names of the walking skeleton (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-94f1276550d765d117e777fe2b5f5ccfd2b9a39ededd30655808e08f586d5ec8)).
+- 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-94f1276550d765d117e777fe2b5f5ccfd2b9a39ededd30655808e08f586d5ec8)).
+- 2026-11-26: Limited the time of a request body to 10 seconds (#154, [diff](https://github.com/sravioli/strata/pull/155/files#diff-94f1276550d765d117e777fe2b5f5ccfd2b9a39ededd30655808e08f586d5ec8)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-94f1276550d765d117e777fe2b5f5ccfd2b9a39ededd30655808e08f586d5ec8)).

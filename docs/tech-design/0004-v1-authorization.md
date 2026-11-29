@@ -11,7 +11,7 @@ One pure function decides each access in Strata. In v1 its rule is: an active ac
 
 ## Motivation
 
-The owner made two decisions on 2026-11-14:
+Two decisions are the base of the design:
 
 - In v1, each account of a tenant can see each document of that tenant.
 - Later, an account must see only the documents of its scopes. Milestone M4 owns that work.
@@ -74,7 +74,7 @@ The operator command is not a principal. It does not use the API, and the tenanc
 | `UploadDocument` | Account | Add a document or a new revision. |
 | `DeleteDocument` | Account | Remove a document. |
 | `ProcessDocument` | Job | Extract and index a revision. |
-| `RemoveDocumentFiles` | Job | Remove the stored files of a removed document. The `RemoveFiles` job of ADR 0005 (object storage) uses it. Amended on 2026-11-21 ([#69](https://github.com/sravioli/strata/issues/69)). |
+| `RemoveDocumentFiles` | Job | Remove the stored files of a removed document. The `RemoveFiles` job of ADR 0005 (object storage) uses it. |
 
 A later design that adds an operation adds an action to this list. An operation with no action cannot reach data.
 
@@ -128,7 +128,7 @@ Rule 3 is important for vector search. A filter after the query can return fewer
 
 The reason for a "deny" goes to the log only.
 
-A worker that gets "deny" for a job does not start the job. The job queue design ([#5](https://github.com/sravioli/strata/issues/5)) decides if the job waits in the queue or fails. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): ADR 0004 (job queue) decided that the job becomes `Parked`.
+A worker that gets "deny" for a job does not start the job. The job becomes `Parked` (ADR 0004, job queue).
 
 ### Order of the checks in a request
 
@@ -150,8 +150,6 @@ The status rows are tenant-owned, so row-level security permits their read only 
 A read that goes to a replica (ADR 0003, capacity, S2) runs in a second tenant transaction on the replica. The API opens it with the same decision or scope.
 
 A worker does the same steps at the claim of a job. The claim transaction reads the job, sets the tenant context of the job, and reads the tenant status. That is the identity transaction of the worker. Then `job_step` and `authorize` decide, and the worker opens the tenant transaction of the job with the result.
-
-Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): the identity transaction is new. Before it, the order of the checks in this design, in the tenancy design and in the identity provider design did not agree.
 
 Step 2 can use a cache. If it uses a cache, the operator command that changes a status must remove the old status from the cache. Then the next request after the change gets the new status, and test case TC-4-04 passes with no delay.
 
@@ -181,8 +179,6 @@ Each theorem is about the Rust functions `authorize` and `authorized_scope` in t
 | `scope_one_tenant` | Tenant boundary | Each resource in an authorized scope belongs to the tenant of the principal. | `(authorizedScope p a).contains r = true → r.tenant = p.tenant` | `authorized_scope` |
 | `authorize_total` | No failure | The two functions give a result for each input and never stop with an error. | Part of the proof that the Rust code agrees with the model | `authorize`, `authorized_scope` |
 
-Amended on 2026-11-21 ([#69](https://github.com/sravioli/strata/issues/69)): the owner approved the new statements of `account_never_processes` and `job_only_processes`. Before, the only job action was `ProcessDocument`.
-
 A draft Lean model of the rule proves the first seven statements. The model has no tenant status for a job yet. It must get that status before it proves `allow_job_active`. The model is not in the repository. Implementation writes the model again in the repository and proves the statements on the Rust code.
 
 Assumptions:
@@ -190,7 +186,7 @@ Assumptions:
 - The principal is correct. The proofs do not show that the API builds the principal from a verified token. Test cases cover that.
 - The status in the principal is the status at the time of the read. A change of status after the read applies to the next request. For a job, it applies to the next job that a worker claims.
 - The proofs do not show that a retrieval function obeys its scope. Test cases cover that.
-- Issue [#9](https://github.com/sravioli/strata/issues/9) decides the proof route. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): ADR 0007 (verification boundary) chose route 1 for these functions. If the route is a model with differential tests, the statements stay the same and a differential test compares the Rust code with the model.
+- ADR 0007 (verification boundary) sets route 1 for these functions. If the route is a model with differential tests, the statements stay the same and a differential test compares the Rust code with the model.
 - `active_account_allowed` is true for v1 only. M4 replaces it.
 
 ## Impacts
@@ -226,7 +222,7 @@ L0: unit tests cover each row of the decision rule, for each principal kind and 
 | TC-4-05 | L1 | Given documents in tenants A and B. When lexical search, vector search and the fusion of the two each run with the scope of tenant A. Then each result is a document of A, and each count is a count of documents of A. | sravioli, 2026-11-18 | pending |
 | TC-4-06 | L1 | Given the scope "Nothing". When each retrieval function runs with it. Then each result is empty and the function runs no query. | sravioli, 2026-11-18 | pending |
 | TC-4-07 | L1 | Given a job of tenant A. When the worker processes a document of A. Then the decision is "allow". When the content of the job names a document of B. Then the decision is "deny". | sravioli, 2026-11-18 | pending |
-| TC-4-08 | L1 | For each route of the API. Then the route gets its tenant transaction only from a decision or a scope. Before the decision, the route uses only the identity transaction, for the binding, the account and the statuses. The build fails if a route opens a tenant transaction in a different way, or runs a different query in the identity transaction. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)). | sravioli, 2026-11-18 | pending |
+| TC-4-08 | L1 | For each route of the API. Then the route gets its tenant transaction only from a decision or a scope. Before the decision, the route uses only the identity transaction, for the binding, the account and the statuses. The build fails if a route opens a tenant transaction in a different way, or runs a different query in the identity transaction. | sravioli, 2026-11-18 | pending |
 | TC-4-09 | L2 | Given two active accounts of one tenant and one account of a different tenant. When each account uploads a document and then searches through the public API. Then the two accounts of one tenant see the same two documents. The third account sees only its own document. | sravioli, 2026-11-18 | pending |
 | TC-4-10 | L1 | Given a job of tenant A that runs. When an operator sets A to not active. Then the job continues to its end. When a worker claims the next job of A. Then the decision is "deny" and the worker does not start the job. | sravioli, 2026-11-18 | pending |
 
@@ -242,13 +238,13 @@ Test cases TC-4-05 and TC-4-06 stay `pending` for vector search and fusion until
 
 **Check the tenant only in the database.** Row-level security already keeps tenants apart. But it cannot express the rules of M4 without a policy for each scope, and it gives no single place for the decision. This design keeps row-level security as the second check.
 
-**Add the checks in M4.** This is the least work in v1. M4 must then change each route and each retrieval function, and a place that it does not find is a leak. The owner said that scopes are necessary later, so the cost comes for certain.
+**Add the checks in M4.** This is the least work in v1. M4 must then change each route and each retrieval function, and a place that it does not find is a leak. Scopes are necessary later (M4), so the cost comes for certain.
 
 **A policy engine or a policy language.** Examples are Cedar and Open Policy Agent. They give flexible rules. But v1 has one rule, the rule changes one time in M4, and an engine is a new dependency outside the proved core. A Rust function is smaller and Lean can prove it.
 
 **A check after the query.** The code reads rows and then removes the rows that the account cannot see. This breaks counts and page sizes, and it is slow for vector search. Thus the scope goes into the query.
 
-**Roles in v1.** Examples are a read-only account and a tenant administrator. The owner did not request roles. They can go in the same decision function later.
+**Roles in v1.** Examples are a read-only account and a tenant administrator. Roles are not a requirement of v1. They can go in the same decision function later.
 
 If Strata does not do this, v1 works the same for a client. The cost comes in M4.
 
@@ -260,12 +256,6 @@ If Strata does not do this, v1 works the same for a client. The cost comes in M4
 
 ## Unresolved questions
 
-The owner answered the three questions of this design on 2026-11-18:
-
-1. Each active account can do each account action in v1, with `UploadDocument` and `DeleteDocument` included. A later design can make this rule smaller.
-2. A job that runs when its tenant becomes not active continues to its end. A worker does not start a new job of a tenant that is not active.
-3. The list of five actions is correct for v1.
-
 Implementation resolves these points:
 
 - The Rust types for the principal, the decision and the scope.
@@ -276,7 +266,6 @@ These questions belong to later designs:
 - The scope unit: a collection of documents or one document. Milestone M4 decides ([#22](https://github.com/sravioli/strata/issues/22)).
 - Roles inside a tenant ([#66](https://github.com/sravioli/strata/issues/66)).
 - Authorization for an operation that a later design adds.
-- If a job that gets "deny" waits in the queue or fails. Issue [#5](https://github.com/sravioli/strata/issues/5) decides. Amended on 2026-11-21 ([#85](https://github.com/sravioli/strata/issues/85)): it becomes `Parked` (ADR 0004, job queue).
 
 ## Future possibilities
 
@@ -284,3 +273,11 @@ These questions belong to later designs:
 - A read-only kind of account ([#66](https://github.com/sravioli/strata/issues/66)).
 - A tenant administrator who creates accounts through the API ([#66](https://github.com/sravioli/strata/issues/66)).
 - An audit record of each "allow" decision for sensitive actions ([#67](https://github.com/sravioli/strata/issues/67)).
+
+## Changelog
+
+- 2026-11-18: Created (#4, [diff](https://github.com/sravioli/strata/pull/19/files#diff-4b540ae699c7d0ecd176233e13c5e1f36946fc23af5618c72ce53000029dc660)).
+- 2026-11-21: Linked each deferred item to its issue (#84, [diff](https://github.com/sravioli/strata/pull/84/files#diff-4b540ae699c7d0ecd176233e13c5e1f36946fc23af5618c72ce53000029dc660)).
+- 2026-11-21: Added the identity transaction, parked a denied job, and set route 1 for the proofs (#85, [diff](https://github.com/sravioli/strata/pull/86/files#diff-4b540ae699c7d0ecd176233e13c5e1f36946fc23af5618c72ce53000029dc660)).
+- 2026-11-21: Added the job action `RemoveDocumentFiles` and its theorem statements (#69, [diff](https://github.com/sravioli/strata/pull/90/files#diff-4b540ae699c7d0ecd176233e13c5e1f36946fc23af5618c72ce53000029dc660)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-4b540ae699c7d0ecd176233e13c5e1f36946fc23af5618c72ce53000029dc660)).

@@ -21,14 +21,12 @@ Non-goals:
 
 ## Background and references
 
-The owner stated the position on 2026-11-14 and on 2026-11-15 (map [#1](https://github.com/sravioli/strata/issues/1)):
+The position of map [#1](https://github.com/sravioli/strata/issues/1):
 
-- Approximately 50,000 accounts in total. This number is an estimate and a goal, not a measurement.
+- Approximately 50,000 registered accounts in total. This number is an estimate and a goal, not a measurement. These are not concurrent accounts. A concurrent account is an account that sends requests in the peak period, and the ceiling is a reasonable peak derived from the registered accounts.
 - The number of tenants is not known.
 - The peak concurrency is not known. Thus the design must be able to reach the worst case.
 - Sizing is a deployment concern. It must change the code only where that is necessary.
-
-On 2026-11-18 the owner made the position more precise. The 50,000 accounts are the registered accounts, not the concurrent accounts. A concurrent account is an account that sends requests in the peak period. The ceiling must be a reasonable peak derived from that number.
 
 The tenancy design ([#3](https://github.com/sravioli/strata/issues/3), ADR 0001) already requires a model that holds from 1 tenant to 50,000 tenants, and a connection pooler in transaction mode. The v1 authorization design ([#4](https://github.com/sravioli/strata/issues/4), ADR 0002) reads the status of the account and of the tenant on each request. Test case TC-4-04 requires that the next request after a change of status gets the new status.
 
@@ -45,13 +43,13 @@ References:
 
 | ID | Quantity | Ceiling | Source |
 |---|---|---|---|
-| C0 | Registered accounts, across all tenants | 50,000 | Owner, 2026-11-18 |
-| C1 | Concurrent accounts: accounts that send requests in the peak period | 10,000, which is 20 % of C0 | Owner, 2026-11-18 |
-| C2 | Searches | 1,000 each second. This is one search for each concurrent account each 10 seconds. | Owner, 2026-11-18 |
+| C0 | Registered accounts, across all tenants | 50,000 | Map #1 |
+| C1 | Concurrent accounts: accounts that send requests in the peak period | 10,000, which is 20 % of C0 | Map #1 |
+| C2 | Searches | 1,000 each second. This is one search for each concurrent account each 10 seconds. | Map #1 |
 | C3 | Tenants | Each target holds for 1 tenant and for 50,000 tenants, with the same total data | Tenancy design |
-| C4 | Uploads | 10,000 each hour, which is approximately 3 each second. This is one upload for each concurrent account each hour. | Owner, 2026-11-18 |
-| C5 | Documents in the test corpus | 5,000,000 documents, which is 100 for each registered account. One tenant can hold half of all documents. | Owner, 2026-11-18 |
-| C6 | Search latency at C2 | 95 % of searches in 500 ms or less, and 99 % in 1 s or less | Owner, 2026-11-18 |
+| C4 | Uploads | 10,000 each hour, which is approximately 3 each second. This is one upload for each concurrent account each hour. | Map #1 |
+| C5 | Documents in the test corpus | 5,000,000 documents, which is 100 for each registered account. One tenant can hold half of all documents. | Map #1 |
+| C6 | Search latency at C2 | 95 % of searches in 500 ms or less, and 99 % in 1 s or less | Map #1 |
 
 C1 keeps a margin: a tool for organisations usually has a smaller part of its accounts in use at the same time. C2 keeps a margin too: a person usually searches less than one time each minute. The ceiling is for one deployment of Strata. A search here is one request to the search route. It can contain a lexical search, a vector search and the fusion of the two.
 
@@ -77,7 +75,7 @@ A copy can keep a cache in its memory only when two conditions are true:
 - The loss of the cache changes no result.
 - The data in the cache cannot become incorrect, or each copy gets the invalidation.
 
-A status cache in the memory of each copy does not meet the second condition without a message to each copy. Thus v1 has no status cache. The status read is two reads by primary key on the primary. ADR 0002 permits a cache that a change of status clears. The owner accepted this narrower rule on 2026-11-18. A shared cache, for example in one cache service, can meet the two conditions. M3 can add it if the primary needs it ([#62](https://github.com/sravioli/strata/issues/62)).
+A status cache in the memory of each copy does not meet the second condition without a message to each copy. Thus v1 has no status cache. The status read is two reads by primary key on the primary. ADR 0002 permits a cache that a change of status clears, and this design applies the narrower rule above. A shared cache, for example in one cache service, can meet the two conditions. M3 can add it if the primary needs it ([#62](https://github.com/sravioli/strata/issues/62)).
 
 ### Reads on the primary
 
@@ -115,11 +113,11 @@ This rule comes from the tenancy design, and this design adds the targets. Each 
 ### What is not decided here
 
 - Instance sizes, replica counts and the number of copies of each process.
-- No limit on the load of one tenant. The owner decided on 2026-11-18 that Strata adds copies behind a load balancer to serve more load. It does not limit one tenant.
+- A limit on the load of one tenant. Strata has none: it adds copies behind a load balancer to serve more load.
 
 ## Alternatives considered
 
-**All 50,000 accounts concurrent.** The first proposal in issue [#2](https://github.com/sravioli/strata/issues/2) used this ceiling, with 10,000 searches each second. It needs ten times the hardware in tests, for a load that the owner does not expect. The owner rejected it on 2026-11-18. This design uses a peak that it derives from the registered accounts, with a margin. Stateless processes keep the cost of a higher ceiling small: a deployment adds copies.
+**All 50,000 accounts concurrent.** This ceiling has 10,000 searches each second. It needs ten times the hardware in tests, for a load that map #1 does not expect. This design uses a peak that it derives from the registered accounts, with a margin. Stateless processes keep the cost of a higher ceiling small: a deployment adds copies.
 
 **Sticky sessions and state in memory.** A copy keeps the data of its sessions, for example the status of the account. This removes some database reads. But a copy then cannot stop without the loss of sessions, and a new copy does not take load at once. It also makes the status cache of ADR 0002 incorrect between copies.
 
@@ -144,7 +142,7 @@ N/A. This design sets numbers and rules for the system, not a function with a ru
 ### Security and tenant isolation
 
 - A rejection response contains no data of a tenant, and it is the same for each tenant.
-- One tenant can use all capacity and cause rejections for other tenants. The owner accepted this risk on 2026-11-18. More copies behind the load balancer are the response, not a limit for each tenant.
+- One tenant can use all capacity and cause rejections for other tenants. More copies behind the load balancer are the response, not a limit for each tenant.
 - A bound on the size of a request body limits the effect of a large upload from a client.
 - New input that is not trusted: none.
 
@@ -167,7 +165,7 @@ L0: unit tests cover the response when a request reaches a bound, and the choice
 | TC-2-01 | L3 | Given the corpus of C5 and 50,000 accounts. When 10,000 of the accounts send 1,000 searches each second for 30 minutes. Then the latency meets C6, and less than 0.1 % of the requests fail. | sravioli, 2026-11-18 | pending |
 | TC-2-02 | L3 | Given the corpus of C5, first in 1 tenant, then in 50,000 tenants. When the load of TC-2-01 runs on each. Then the latency at the 95th percentile of the two runs differs by 10 % or less. | sravioli, 2026-11-18 | pending |
 | TC-2-03 | L3 | Given the system at the load of TC-2-01. When the load increases to 2,000 searches each second for 10 minutes. Then each request that the API does not process gets 503 with `Retry-After`, no process stops, and the memory of each process stays below its limit. When the load goes back to 1,000 each second. Then the latency meets C6 again in 1 minute or less. | sravioli, 2026-11-18 | pending |
-| TC-2-04 | L3 | Given 10,000 concurrent accounts and the upload rate of C4 for 1 hour. Then the count of waiting jobs stays below its bound. Then 95 % of the documents become searchable in 5 minutes or less after the upload (owner, 2026-11-18). A shorter time is better. | sravioli, 2026-11-18 | pending |
+| TC-2-04 | L3 | Given 10,000 concurrent accounts and the upload rate of C4 for 1 hour. Then the count of waiting jobs stays below its bound. Then 95 % of the documents become searchable in 5 minutes or less after the upload. A shorter time is better. | sravioli, 2026-11-18 | pending |
 | TC-2-05 | L2 | Given two copies of the API. When one account sends requests that a load balancer sends to the two copies in turn. Then each request gets the same result as with one copy. When one copy stops. Then the other copy serves each new request. | sravioli, 2026-11-18 | pending |
 | TC-2-06 | L1 | Given a database pool that is full, and a request that waits for a connection. When the wait reaches its time limit. Then the API answers 503 with `Retry-After`, and it does not wait longer. | sravioli, 2026-11-18 | pending |
 | TC-2-07 | L1 | Given a read replica that is behind the primary. When an operator sets an account to not active, and the account sends a request. Then the API rejects the request. | sravioli, 2026-11-18 | pending |
@@ -175,15 +173,6 @@ L0: unit tests cover the response when a request reaches a bound, and the choice
 TC-2-01 to TC-2-04 stay `pending` until M3 gives a deployed test environment. TC-2-01 and TC-2-02 use vector search, so they also need M2.
 
 ## Unresolved questions
-
-The owner answered the questions of this design on 2026-11-18:
-
-- The 50,000 accounts are the registered accounts, not the concurrent accounts (C0).
-- The corpus of C5, the latency of C6 and the target of TC-2-04 are correct. For TC-2-04, a shorter time is better.
-- v1 has no status cache.
-- Strata does not limit the load of one tenant. It adds copies behind a load balancer.
-
-The owner accepted C1, C2 and C4 on 2026-11-18.
 
 Implementation resolves these points:
 
@@ -193,3 +182,10 @@ These questions belong to later designs:
 
 - Push connections for the state of a document, for example server-sent events. Their count can be up to C1. The design for that channel (M1) must give it a bound. v1 uses polling ([#47](https://github.com/sravioli/strata/issues/47)). Push to browsers is in [#55](https://github.com/sravioli/strata/issues/55).
 - Instance sizes, replica counts, hosting and cost (M3): [#61](https://github.com/sravioli/strata/issues/61).
+
+## Changelog
+
+- 2026-11-18: Created (#2, [diff](https://github.com/sravioli/strata/pull/23/files#diff-caa40ab9964fbdcccad05e4c84e68f4d45393fff90c8a60e49446a824c97e267)).
+- 2026-11-18: Removed a reference to an uncommitted draft (#25, [diff](https://github.com/sravioli/strata/pull/25/files#diff-caa40ab9964fbdcccad05e4c84e68f4d45393fff90c8a60e49446a824c97e267)).
+- 2026-11-21: Linked each deferred item to its issue (#84, [diff](https://github.com/sravioli/strata/pull/84/files#diff-caa40ab9964fbdcccad05e4c84e68f4d45393fff90c8a60e49446a824c97e267)).
+- 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-caa40ab9964fbdcccad05e4c84e68f4d45393fff90c8a60e49446a824c97e267)).
