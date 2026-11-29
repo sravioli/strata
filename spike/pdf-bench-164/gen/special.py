@@ -52,6 +52,8 @@ def std14(text):
     c = canvas.Canvas(buf, pagesize=A4)
     lines = _lines(text, "Helvetica", 11, W - 4 * cm)
     _pages(c, lines, 11, lambda c, x, y, l: (c.setFont("Helvetica", 11), c.drawString(x, y, l)))
+    if not lines:
+        c.showPage()  # a blank page, the base of the image of ocr-layer
     c.save()
     return buf.getvalue()
 

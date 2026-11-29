@@ -1,6 +1,7 @@
 """Blocks -> HTML for WeasyPrint, Chromium and LibreOffice. The CSS of a layout must render as its
 label says; the contact sheets of the pilot check that."""
 import html
+import re
 
 from model import HEADER, MATH_TAIL, RTL, WATERMARK
 
@@ -40,6 +41,9 @@ def render(blks, layout, script, producer, rnd, extra_css=""):
     rtl = lang in RTL
     css = f"body{{font-family:{FONTS};font-size:11pt}} @page{{margin:2cm}} h1{{font-size:16pt}}"
     css += LAYOUT_CSS.get(layout, "")
+    # Korean breaks lines at spaces, not inside a word, so the truth holds each word. WeasyPrint has no
+    # word-break:keep-all (Pango breaks between Hangul syllables), so each word gets white-space:nowrap.
+    w = (lambda s: re.sub(r"(\S+)", r'<span style="white-space:nowrap">\1</span>', e(s))) if script == "ko" else e
     if script == "ja-vertical":
         css += "html{writing-mode:vertical-rl} body{font-size:12pt}"
     if layout == "monospace":
@@ -50,28 +54,28 @@ def render(blks, layout, script, producer, rnd, extra_css=""):
     feet = []
     for i, (kind, v) in enumerate(blks):
         if kind == "h":
-            body.append(f"<h1>{e(v)}</h1>" if i == 0 else f"<h2>{e(v)}</h2>")
+            body.append(f"<h1>{w(v)}</h1>" if i == 0 else f"<h2>{w(v)}</h2>")
         elif kind == "p":
             style = f' style="font:{MIXED[i % len(MIXED)]}"' if layout == "mixed-fonts" else ""
-            body.append(f"<p{style}>{e(v)}</p>")
+            body.append(f"<p{style}>{w(v)}</p>")
         elif kind == "foot":
             if producer == "weasyprint":
-                body.append(f'<p><span style="float:footnote;font-size:8pt">{e(v)}</span></p>')
+                body.append(f'<p><span style="float:footnote;font-size:8pt">{w(v)}</span></p>')
             else:
                 feet.append(v)
         elif kind == "side":
-            body.append(f"<div class=side>{e(v)}</div>")
+            body.append(f"<div class=side>{w(v)}</div>")
         elif kind == "math":
             a, sup, b, sub, c = MATH_TAIL
-            body.append(f"<p>{e(v)} {a}<sup>{sup}</sup>{b}<sub>{sub}</sub>{c}</p>")
+            body.append(f"<p>{w(v)} {a}<sup>{sup}</sup>{b}<sub>{sub}</sub>{c}</p>")
         elif kind == "table":
-            rows = "".join("<tr>" + "".join(f"<td>{e(c)}</td>" for c in r) + "</tr>" for r in v)
+            rows = "".join("<tr>" + "".join(f"<td>{w(c)}</td>" for c in r) + "</tr>" for r in v)
             body.append(f"<table>{rows}</table>")
         elif kind == "slide":
-            items = "".join(f"<li>{e(x)}</li>" for x in v[1])
-            body.append(f"<section><h2>{e(v[0])}</h2><ul>{items}</ul></section>")
+            items = "".join(f"<li>{w(x)}</li>" for x in v[1])
+            body.append(f"<section><h2>{w(v[0])}</h2><ul>{items}</ul></section>")
         elif kind == "lines":
-            body += [f"<div class=l><span class=ln>{n + 1}</span>{e(l)}</div>" for n, l in enumerate(v)]
+            body += [f"<div class=l><span class=ln>{n + 1}</span>{w(l)}</div>" for n, l in enumerate(v)]
         elif kind == "cell":
             if layout == "chart-labels":
                 continue
@@ -80,19 +84,24 @@ def render(blks, layout, script, producer, rnd, extra_css=""):
                 top, left = 2 + k * 1.6, 2
             else:  # a grid of 3 columns with a little jitter, so that no two cells overlap
                 top, left = 2 + (k // 3) * 7 + rnd.uniform(0, 0.8), 1 + (k % 3) * 8.5 + rnd.uniform(0, 0.8)
-            body.append(f'<div class=cell style="top:{top:.1f}cm;left:{left:.1f}cm">{e(v)}</div>')
+            body.append(f'<div class=cell style="top:{top:.1f}cm;left:{left:.1f}cm">{w(v)}</div>')
     if layout == "chart-labels":
         cells = [v for k, v in blks if k == "cell"]
+        # In an RTL page an SVG text grows to the left of x: the labels are centred on their bar and the
+        # notes start at the right margin, so that no text runs out of the SVG and is clipped.
+        # WeasyPrint draws SVG text left to right in any page: there "end" puts the right edge at x.
+        lx, anchor, nx = (73, ' text-anchor="middle"', 600) if rtl else (60, "", 40)
+        nanchor = ' text-anchor="end"' if rtl and producer == "weasyprint" else ""
         bars = "".join(f'<rect x="{60 + i * 38}" y="{500 - 20 * (i % 7 + 1)}" width="26" height="{20 * (i % 7 + 1)}" fill="#68a"/>'
-                       f'<text x="{60 + i * 38}" y="{520 + (i % 2) * 14}" font-size="9">{e(c.split()[0] if c.split() else c[:6])}</text>'
+                       f'<text x="{lx + i * 38}" y="{520 + (i % 2) * 14}" font-size="9"{anchor}>{e(c.split()[0] if c.split() else c[:6])}</text>'
                        for i, c in enumerate(cells))
-        notes = "".join(f'<text x="40" y="{560 + 16 * i}" font-size="10">{e(c[:90])}</text>' for i, c in enumerate(cells))
+        notes = "".join(f'<text x="{nx}" y="{560 + 16 * i}" font-size="10"{nanchor}>{e(c[:90])}</text>' for i, c in enumerate(cells))
         body.append(f'<svg viewBox="0 0 640 820" xmlns="http://www.w3.org/2000/svg">{bars}{notes}</svg>')
     if layout == "tables-side-by-side":
         tables = [x for x in body if x.startswith("<table>")]
         body = [x for x in body if not x.startswith("<table>")] + [f"<div class=pair>{''.join(tables)}</div>"]
     if feet:
-        body.append("<hr>" + "".join(f'<p style="font-size:8pt">{e(f)}</p>' for f in feet))
+        body.append("<hr>" + "".join(f'<p style="font-size:8pt">{w(f)}</p>' for f in feet))
     d = ' dir="rtl"' if rtl else ""
     return (f'<!doctype html><html lang="{lang}"{d}><head><meta charset="utf-8"><style>{css}{extra_css}</style>'
             f'</head><body>{"".join(body)}</body></html>')

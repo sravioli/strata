@@ -2,6 +2,7 @@
 paragraphs. The renderers turn the blocks into HTML, LaTeX, Typst or ReportLab. The truth comes from
 the blocks only, never from a renderer or an engine. Text that depends on the page count (running
 headers, page numbers, watermarks) is added after the render, from the page count."""
+import itertools
 import random
 import re
 import textwrap
@@ -76,7 +77,7 @@ def blocks(layout, script, ps, rnd):
     b = [("h", title)]
     if layout in ("table-borders", "table-no-borders", "table-across-pages", "tables-side-by-side", "invoice"):
         words = " ".join(ps).split() or list("".join(ps))
-        it = iter(words * 3)
+        it = itertools.cycle(words)
         cols = 4 if layout != "tables-side-by-side" else 3
         rows = {"table-across-pages": 140, "tables-side-by-side": 18, "invoice": 14}.get(layout, 40)
         if layout == "invoice":

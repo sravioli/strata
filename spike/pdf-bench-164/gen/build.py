@@ -6,7 +6,7 @@ gen/Containerfile.
   python3 build.py gate  OUT                 the coverage gate (exit 1 below the minimum)
 
 Each file gets OUT/files/<id>.pdf, <id>.txt (truth) and <id>.json (manifest row). A file made by a
-transform also gets OUT/twins/<id>.pdf, its base before the transform, as a control."""
+transform also gets OUT/twins/<id>.pdf and <id>.txt, its base and truth before the transform, as a control."""
 import io
 import json
 import os
@@ -83,7 +83,7 @@ BUILT = [
     ("fonts", "type3", LATIN1),  # dvips with bitmap fonts
     ("hidden", "ocr-layer", LATIN1), ("hidden", "ocr-real", {"en"}), ("hidden", "fake-bold", render_rl.RL_SCRIPTS),
     ("hidden", "overlap", render_rl.RL_SCRIPTS), ("hidden", "form-xobject", render_rl.RL_SCRIPTS),
-    ("hidden", "outside-cropbox", render_rl.RL_SCRIPTS), ("interactive", "acroform", render_rl.RL_SCRIPTS),
+    ("hidden", "outside-cropbox", render_rl.RL_SCRIPTS), ("interactive", "acroform", LATIN1),
 ]
 SIZES = {"many-pages-1000": 8, "many-pages-5000": 4, "near-output-limit": 3, "huge-page": 8, "large-images": 8}
 
@@ -97,6 +97,8 @@ def compatible(layout, script):
 
 
 NOLATIN = re.compile(r"[A-Za-z]")
+CP1252 = set(bytes(range(0x20, 0x7f)).decode() + bytes(range(0xa0, 0x100)).decode("cp1252")
+             + bytes(range(0x80, 0xa0)).decode("cp1252", "ignore"))
 
 
 def keep_of(flag):
@@ -116,6 +118,8 @@ def spans(r):
 def gather(r, texts):
     """The source paragraphs of a row, from the spans that the plan fixed."""
     got = [texts.take_at(lang, start, chars, keep_of(flag))[0] for lang, start, chars, flag in r["spans"]]
+    if r["producer"] in ("pdftex", "dvips"):  # T1 sets each cp1252 character; Wikipedia text has others
+        got = [["".join(c for c in p if c in CP1252) for p in g] for g in got]
     if r["script"] == "mixed-bidi":
         return model.mixed_bidi(*got)
     return got[0] if got else []
@@ -167,15 +171,24 @@ def plan(pilot, texts):
         n = 150 if (dim, val) == ("producer", "ghostscript") and not pilot else n_special
         for r in pick(n, lambda r: r["producer"] != "reportlab" or dim != "fonts"):
             r.setdefault("transform", (dim, val))
+    # 3b. Controls: plain one-column bases in en and de for each producer, added after the
+    # transforms so they stay plain. Each producer should score about 1.0 on them (the truth check).
+    for pro, (L, S) in PRODUCERS.items():
+        for scr in sorted(LATIN1 & S) if "1col" in L else []:
+            for _ in range(1 if pilot else 3):
+                rows.append(dict(kind="base", producer=pro, layout="1col", script=scr, **DEFAULT,
+                                 chars=rnd.randrange(2500, 9000), control=True))
     # 4. Extra copies with another expected outcome, and damaged copies.
     bases = [r for r in rows if r["kind"] == "base"]
+    copies = []  # (copy, base): a copy gets the span of its base after the spans are fixed
     for dim, val, exp in EXTRA:
         for r in rnd.sample(bases, n_special):
-            rows.append(dict(r, kind="copy", transform=(dim, val), expected=exp))
+            copies.append((dict(r, kind="copy", transform=(dim, val), expected=exp), r))
     import damage as dm
     for d in dm.DAMAGE:
         for r in rnd.sample(bases, n_special):
-            rows.append(dict(r, kind="copy", transform=("damage", d), expected="damaged"))
+            copies.append((dict(r, kind="copy", transform=("damage", d), expected="damaged"), r))
+    rows += [c for c, _ in copies]
     # 5. Built with ReportLab or dvips.
     for dim, val, scr in BUILT:
         for i in range(n_special):
@@ -201,10 +214,19 @@ def plan(pilot, texts):
             start = cursor[lang]
             _, cursor[lang] = texts.take_at(lang, start, chars, keep_of(flag))
             r["spans"].append((lang, start, chars, flag))
+    for c, base in copies:
+        c["spans"] = base["spans"]
+    # WeasyPrint draws SVG text one character at a time, with no bidi: RTL labels would show mirrored.
+    # Chromium renders them. This pass draws no random number, so no other row changes.
+    for r in rows:
+        if r["layout"] == "chart-labels" and r["producer"] == "weasyprint" and model.lang_of(r["script"]) in model.RTL:
+            r["producer"] = "chromium"
     for i, r in enumerate(rows):
         r["id"] = f"{i:05d}"
         if "transform" in r:
             d, v = r["transform"]
+            if d == "producer":
+                r["via"] = r["producer"]  # the producer of the base; ghostscript then rewrites it
             r[d] = v
         r.setdefault("expected", "text")
         r.setdefault("ordered", model.LAYOUTS.get(r["layout"], True) and r["size"] == "normal"
@@ -270,8 +292,13 @@ def render(r, blks, rnd):
                 run(["ps2pdf", "in.ps", "in.pdf"], cwd=d)
             else:
                 exe = {"pdftex": "pdflatex", "xetex": "xelatex", "luatex": "lualatex"}[p]
+                if p != "pdftex":  # fontspec drops a glyph that the font does not have, with no error
+                    (d / "in.tex").write_text(tex.replace("\\begin{document}", "\\tracinglostchars=1\\begin{document}", 1))
                 for _ in range(2):
                     run([exe, "-interaction=nonstopmode", "-halt-on-error", "in.tex"], cwd=d)
+                lost = set(re.findall(r"Missing character: There is no (.)", (d / "in.log").read_text(errors="replace")))
+                if lost:
+                    raise LostChars(lost, (d / "in.pdf").read_bytes())
             return (d / "in.pdf").read_bytes()
         if p == "typst":
             import typst
@@ -296,14 +323,28 @@ def build_one(args):
         elif r["kind"] == "built":
             pdf, truth = build_special(r, texts, rnd)
         else:
-            blks = model.blocks(r["layout"], r["script"], gather(r, texts), rnd)
-            pdf = render(r, blks, rnd)
+            base = dict(r, producer=r.get("via", r["producer"]))  # the producer that renders the base
+            blks = model.blocks(r["layout"], r["script"], gather(base, texts), rnd)
+            if r["fonts"] == "ligatures" and base["producer"] == "pdftex":
+                blks = ot1_safe(blks)
+            for attempt in range(4):  # the truth holds only what the page shows: lost glyphs leave the text
+                try:
+                    pdf = render(base, blks, rnd)
+                    break
+                except LostChars as e:
+                    if not e.chars & set(model.truth(blks)):
+                        pdf = e.pdf  # lost in a box that TeX only measures (lettrine, multicol): not on the page
+                        break
+                    if attempt == 3:
+                        raise
+                    r["lost"] = "".join(sorted(set(r.get("lost", "")) | e.chars))
+                    blks = [(k, strip_chars(v, e.chars)) for k, v in blks]
             truth = render_html.chart_truth(blks) if r["layout"] == "chart-labels" else model.truth(blks)
             if r["layout"] == "slides":
                 truth = slide_truth(blks)
-            truth = add_page_truth(r, blks, pdf, truth)
+            truth = add_page_truth(base, blks, pdf, truth)
             if r.get("transform"):
-                twin = pdf
+                twin, twin_truth = pdf, truth
                 pdf, truth = transform(r, pdf, truth, texts, rnd)
         if r["structure"] == "classic" and r.get("transform", (None,))[0] != "structure":
             r["structure"] = native_structure(pdf)
@@ -313,6 +354,7 @@ def build_one(args):
         (files / f"{r['id']}.json").write_text(json.dumps(r))
         if twin is not None:
             (Path(out) / "twins" / f"{r['id']}.pdf").write_bytes(twin)
+            (Path(out) / "twins" / f"{r['id']}.txt").write_text(twin_truth)
         return r["id"], None
     except Exception as e:  # recorded; the gate counts what was built
         return r["id"], f"{type(e).__name__}: {str(e)[:300]}"
@@ -334,6 +376,34 @@ def native_structure(pdf):
     if b"/ObjStm" in pdf:
         return "native-objstm"
     return "classic"
+
+
+class LostChars(Exception):
+    """A TeX render lost these characters: the font has no glyph for them."""
+
+    def __init__(self, chars, pdf):
+        super().__init__("".join(sorted(chars)))
+        self.chars, self.pdf = chars, pdf
+
+
+def strip_chars(v, chars):
+    if isinstance(v, str):
+        return "".join(c for c in v if c not in chars)
+    if isinstance(v, (tuple, list)):
+        return type(v)(strip_chars(x, chars) for x in v)
+    return v
+
+
+def ot1_safe(v):
+    """Text that OT1 Computer Modern sets as written, for pdftex with ligatures (no T1). OT1 has no
+    glyph for most accents, sets ' and " as curly quotes and -- as a dash, so the truth keeps only these."""
+    if isinstance(v, str):
+        return re.sub(r"-{2,}", "-", re.sub(r"[^A-Za-z0-9 .,;:!?()/\n-]", "", v))
+    if isinstance(v, tuple):
+        return tuple(ot1_safe(x) for x in v)
+    if isinstance(v, list):
+        return [ot1_safe(x) for x in v]
+    return v
 
 
 def slide_truth(blks):
@@ -387,7 +457,6 @@ def transform(r, pdf, truth, texts, rnd):
     if dim == "encryption":
         return special.encrypt(pdf, val), ("" if val == "user-password" else truth)
     if val == "ghostscript":
-        r["via"] = r["producer"]
         return special.gs(pdf), truth
     raise ValueError(val)
 
@@ -396,8 +465,11 @@ def build_special(r, texts, rnd):
     import special
     val = r[[d for d in ("fonts", "hidden", "interactive") if r[d] != DEFAULT[d]][0]]
     text = "\n".join(gather(r, texts))
-    if val in ("std14-unembedded", "positioned-spaces", "custom-differences", "ocr-layer", "ocr-real"):
+    if val in ("std14-unembedded", "positioned-spaces", "custom-differences", "ocr-layer", "ocr-real", "acroform",
+               "type3"):
         text = text.encode("cp1252", "replace").decode("cp1252").replace("?", "")
+    if val == "acroform":  # the field values of ReportLab take Latin-1 only
+        text = text.encode("latin-1", "ignore").decode("latin-1")
     if val == "std14-unembedded":
         return special.std14(text), text
     if val == "positioned-spaces":

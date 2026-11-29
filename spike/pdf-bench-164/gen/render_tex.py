@@ -30,9 +30,12 @@ def preamble(engine, script, layout):
     cls = "extarticle" if layout == "dense-small" else "article"
     p = [f"\\documentclass[{opts}]{{{cls}}}", "\\usepackage[margin=2cm]{geometry}", "\\usepackage{multicol,longtable,lettrine,array}"]
     if engine in ("pdftex", "dvips"):
-        p += ["\\usepackage[T1]{fontenc}", "\\usepackage[utf8]{inputenc}", "\\usepackage{lmodern}"]
+        p += ["\\usepackage[T1]{fontenc}", "\\usepackage[utf8]{inputenc}"]
+        if engine == "pdftex":  # dvips needs Metafont sources for its PK fonts: EC, not lmodern
+            p.append("\\usepackage{lmodern}")
         if engine == "pdftex":
             p += ["\\input{glyphtounicode}", "\\pdfgentounicode=1"]
+        p.append("\\newcommand{\\lat}[1]{#1}")
     else:
         lang = {"mixed-bidi": "ar"}.get(script, script)
         p.append("\\usepackage{fontspec}")
@@ -40,25 +43,39 @@ def preamble(engine, script, layout):
         if lang in ("ja", "zh", "ko"):
             font = {"ja": "Noto Sans CJK JP", "zh": "Noto Sans CJK SC", "ko": "Noto Sans CJK KR"}[lang]
             if engine == "xetex":
-                p += ["\\usepackage{xeCJK}", f"\\setCJKmainfont{{{font}}}", "\\setmainfont{Noto Sans}"]
+                p += ["\\usepackage{xeCJK}", f"\\setCJKmainfont{{{font}}}", "\\setmainfont{Noto Sans}",
+                      # The page keeps the spaces of the source and adds none, so the truth holds.
+                      "\\xeCJKsetup{CJKspace=true,CJKecglue={},xCJKecglue=false}"]
             else:
-                p += ["\\usepackage{luatexja-fontspec}", f"\\setmainjfont{{{font}}}", "\\setmainfont{Noto Sans}"]
+                p += ["\\usepackage{luatexja-fontspec}", f"\\setmainjfont{{{font}}}", "\\setmainfont{Noto Sans}",
+                      "\\ltjsetparameter{autoxspacing=false,autospacing=false}"]
         elif lang in ("ar", "he"):
-            name, font = {"ar": ("arabic", "Noto Sans Arabic"), "he": ("hebrew", "Noto Sans Hebrew")}[lang]
-            p += ["\\usepackage{polyglossia}", f"\\setmainlanguage{{{name}}}", "\\setotherlanguage{english}",
+            name, font = {"ar": ("arabic", "Noto Sans Arabic"), "he": ("hebrew", "DejaVu Sans")}[lang]  # Noto Sans Hebrew has no digit or ASCII punctuation
+            p += ["\\usepackage{polyglossia}", f"\\setmainlanguage{{{name}}}" if name == "hebrew" else "\\setmainlanguage[numerals=maghrib]{arabic}", "\\setotherlanguage{english}",
                   f"\\setmainfont{{{font}}}[Script={name.capitalize()}{hb}]",
                   f"\\newfontfamily\\{name}font{{{font}}}[Script={name.capitalize()}{hb}]",
+                  # No font here has monospace Hebrew, and DejaVu Sans Mono gives Arabic presentation forms
+                  # in XeTeX: \\ttfamily and \\sffamily keep the main font (the report names this limit).
+                  f"\\newfontfamily\\{name}fonttt{{{font}}}[Script={name.capitalize()}{hb}]",
+                  f"\\newfontfamily\\{name}fontsf{{{font}}}[Script={name.capitalize()}{hb}]",
                   "\\newfontfamily\\englishfont{Noto Sans}"]
         elif lang in ("hi", "bn", "ta"):
             font, scr = {"hi": ("Noto Sans Devanagari", "Devanagari"), "bn": ("Noto Sans Bengali", "Bengali"),
                          "ta": ("Noto Sans Tamil", "Tamil")}[lang]
-            p.append(f"\\setmainfont{{{font}}}[Script={scr}{hb}]")
+            # No font here has monospace or a second sans for these scripts: all three are the one font.
+            p += [f"\\set{fam}font{{{font}}}[Script={scr}{hb}]" for fam in ("main", "sans", "mono")]
         else:
             p.append(f"\\setmainfont{{Noto Sans}}[{hb.lstrip(',')}]" if hb else "\\setmainfont{Noto Sans}")
-        p.append("\\setmonofont{DejaVu Sans Mono}")
+        if lang not in ("hi", "bn", "ta"):
+            # The defaults (Latin Modern) have no Cyrillic, Greek or most of Vietnamese.
+            p += ["\\setsansfont{Noto Sans}", "\\setmonofont{Noto Sans Mono}"]
+        if lang in ("ar", "he"):
+            p.append("\\newcommand{\\lat}[1]{\\textenglish{#1}}")
+        else:  # the fonts of these scripts have no Latin glyphs
+            p.append("\\newcommand{\\lat}[1]{{\\fontspec{Noto Sans}#1}}")
     if layout == "header-footer":
         p += ["\\usepackage{fancyhdr,lastpage}", "\\pagestyle{fancy}", "\\fancyhf{}",
-              f"\\chead{{{HEADER}}}", "\\cfoot{Page \\thepage\\ of \\pageref*{LastPage}}",
+              f"\\chead{{\\lat{{{HEADER}}}}}", "\\cfoot{\\lat{Page \\thepage\\ of \\pageref*{LastPage}}}",
               "\\renewcommand{\\headrulewidth}{0pt}"]
     else:
         p.append("\\pagestyle{empty}")
@@ -93,14 +110,15 @@ def render(blks, layout, script, engine):
             out.append(f"\\footnote{{{esc(v)}}}")
         elif kind == "math":
             a, sup, b, sub, c = MATH_TAIL
-            out.append(f"{esc(v)} {a}\\textsuperscript{{{sup}}}{b}\\textsubscript{{{sub}}}{c}\\par")
+            out.append(f"{esc(v)} \\lat{{{a}\\textsuperscript{{{sup}}}{b}\\textsubscript{{{sub}}}{c}}}\\par")
         elif kind == "table":
             cols = len(v[0])
             rule = "|" if layout != "table-no-borders" else ""
             spec = rule + rule.join(["p{3.3cm}"] * cols) + rule
             hl = "\\hline" if rule else ""
             env = "longtable" if layout == "table-across-pages" else "tabular"
-            rows = "\n".join(" & ".join(esc(c) for c in r) + f" \\\\ {hl}" for r in v)
+            # {} first: a cell that starts with [ after \\ is read as the optional argument of \\
+            rows = "\n".join(" & ".join("{}" + esc(c) for c in r) + f" \\\\ {hl}" for r in v)
             out.append(f"\\begin{{{env}}}{{{spec}}}{hl}\n{rows}\n\\end{{{env}}}\\par")
     if layout == "multicolumn-3plus":
         out.append("\\end{multicols}")

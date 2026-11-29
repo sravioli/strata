@@ -5,7 +5,8 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       python3 python3-venv ca-certificates ghostscript qpdf poppler-utils img2pdf \
       chromium libreoffice-writer-nogui \
       texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended \
-      texlive-xetex texlive-luatex texlive-lang-arabic texlive-lang-cjk texlive-lang-cyrillic \
+      texlive-xetex texlive-luatex texlive-lang-arabic texlive-lang-cjk texlive-lang-chinese texlive-lang-japanese \
+      texlive-lang-korean texlive-lang-cyrillic \
       texlive-lang-greek texlive-lang-other lmodern cm-super-minimal \
       ocrmypdf tesseract-ocr-eng \
       fonts-noto-core fonts-noto-cjk fonts-noto-ui-core fonts-linuxlibertine fonts-dejavu-core \
