@@ -19,7 +19,7 @@ Non-goals:
 
 ## Background and references
 
-Owner decision on 2026-11-27: Poppler stays the default. The owner decided on 2026-11-29: Strata supports all three parsers, the user selects one with a setting, and the setting does not name the engine. On 2026-11-29 the owner also chose the value `robust` and the scope "each upload".
+Owner decision on 2026-11-27: Poppler stays the default. The owner decided on 2026-11-29: Strata supports all three parsers, the user selects one with a setting, and the setting does not name the engine. On 2026-11-29 the owner also chose the value `robust` and the scope "each upload". The names and the default can change after [#164](https://github.com/sravioli/strata/issues/164).
 
 The findings of #104 are in [the comment on #104](https://github.com/sravioli/strata/issues/104#issuecomment-7238968765). The branch `spike/104-pdf-extractor-bench` holds the benchmark. It is not merged. Real-PDF scores in it are agreement between the tools, not accuracy. Podman limits stood in for nsjail. The corpus has no OCR, encrypted or hostile file.
 
@@ -119,7 +119,7 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 
 For the owner:
 
-- Does the owner keep the name `accurate` for Poppler, and Poppler as the default? The data of #104 does not support the name. The options are these. Keep both, because existing clients do not send the field. Give Poppler a different name before the first release of the API, and keep it as the default. Make `robust` the default. A change of a name is cheap now and expensive after the first release.
+- The names of the values and the default. The owner decided on 2026-11-29: the rerun of the benchmark ([#164](https://github.com/sravioli/strata/issues/164)) decides them, with the rules of that issue. The default rule uses X = 2 percentage points. The data of #104 does not support the name `accurate`, but it is too small to decide. This design stays a draft until #164 is done.
 - Is it right that `clean` removes the soft hyphen, and joins a word at the end of a line? The benchmark found no soft hyphen in the output of Poppler, so the effect on real files is not known. If the owner prefers to keep the soft hyphen, search misses a word that has one.
 - Does the owner accept this position on the AGPL of MuPDF? It is a separate program with no changes, and the image holds the licence text and a source offer.
 
