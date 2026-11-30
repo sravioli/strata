@@ -59,13 +59,19 @@ The table `revisions` SHALL have the column `pdf_parser`. It SHALL be `not null`
 
 ### Requirement: STRATA_PDF_PARSERS lists the enabled values
 
-The API and the worker SHALL read the variable `STRATA_PDF_PARSERS`. It lists the enabled values, separated by commas. Its default SHALL be `accurate,robust`. A value that is not one of the three SHALL stop the process at start with an error that names the variable. An empty list SHALL do the same. The API SHALL answer `400` to a start with a value that is not in the list, and SHALL create no row.
+The API and the worker SHALL read the variable `STRATA_PDF_PARSERS`. It lists the enabled values, separated by commas. Its default SHALL be `accurate,robust`. A value that is not one of the three SHALL stop the process at start with an error that names the variable. An empty list SHALL do the same. The API SHALL answer `400` to a start with a value that is not in the list, and SHALL create no row. This rule SHALL also apply to `accurate` when a start has no `pdf_parser`.
 
 #### Scenario: TC-161-08 A value that the deployment does not enable
 
 - **GIVEN** `STRATA_PDF_PARSERS` set to `accurate`
 - **WHEN** a client starts an upload with `pdf_parser` set to `robust` or `fast`
 - **THEN** the API answers `400` to each, and creates no revision
+
+#### Scenario: No value and no accurate in the list
+
+- **GIVEN** `STRATA_PDF_PARSERS` set to `fast,robust`
+- **WHEN** a client starts an upload with no `pdf_parser`
+- **THEN** the API answers `400`, and creates no row
 
 #### Scenario: A list that is not valid
 

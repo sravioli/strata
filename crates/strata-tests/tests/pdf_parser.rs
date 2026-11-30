@@ -98,6 +98,21 @@ async fn tc_161_08_a_value_that_the_deployment_does_not_enable() {
     assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
 }
 
+/// Scenario "No value and no accurate in the list".
+#[tokio::test]
+async fn no_value_and_no_accurate_in_the_list() {
+    let mut w = world().await;
+    w.app = router(AppState {
+        pdf_parsers: vec![PdfParser::Fast, PdfParser::Robust],
+        ..test_state(api_pool(), Bounds::default())
+    });
+    assert_eq!(
+        w.start(&w.a, None, body(10)).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(w.rows(&w.a).await, (0, 0));
+}
+
 /// Scenario "No value gives accurate", and each value is stored as sent.
 #[tokio::test]
 async fn no_value_gives_accurate() {

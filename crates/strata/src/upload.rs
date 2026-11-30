@@ -117,15 +117,14 @@ pub fn check_start(
         // A negative integer or a number with a fraction.
         _ => return Err(StatusCode::BAD_REQUEST),
     };
-    // No field gives accurate. A sent value must be one of the three and in the list.
+    // No field gives accurate. A sent value must be one of the three. The value, sent or not,
+    // must be in the list.
     let pdf_parser = match v.get("pdf_parser") {
-        None => PdfParser::Accurate,
-        Some(p) => p
-            .as_str()
-            .and_then(PdfParser::parse)
-            .filter(|p| enabled.contains(p))
-            .ok_or(StatusCode::BAD_REQUEST)?,
-    };
+        None => Some(PdfParser::Accurate),
+        Some(p) => p.as_str().and_then(PdfParser::parse),
+    }
+    .filter(|p| enabled.contains(p))
+    .ok_or(StatusCode::BAD_REQUEST)?;
     Ok(StartBody {
         file_name,
         content_type,
@@ -461,6 +460,11 @@ mod tests {
             Err(StatusCode::BAD_REQUEST)
         );
         assert!(check_start(Some(&json()), &with(r#""accurate""#), &only).is_ok());
+        // No field gives accurate, so a list with no accurate refuses it.
+        assert_eq!(
+            check_start(Some(&json()), &body("a", "b", "1"), &[PdfParser::Robust]),
+            Err(StatusCode::BAD_REQUEST)
+        );
     }
 
     #[test]
