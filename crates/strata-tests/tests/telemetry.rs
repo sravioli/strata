@@ -55,8 +55,13 @@ fn start_body(size: usize) -> Value {
 
 /// The upload of the fixture through the routes: the document and the signed URL.
 async fn upload(w: &World, t: &Tenant) -> (Uuid, String) {
+    upload_with(w, t, start_body(fixture().len())).await
+}
+
+/// `upload` with the start body `body`.
+async fn upload_with(w: &World, t: &Tenant, body: Value) -> (Uuid, String) {
     let bytes = fixture();
-    let a = w.start(t, None, start_body(bytes.len())).await;
+    let a = w.start(t, None, body).await;
     assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
     let d: Uuid = a.body["document_id"].as_str().unwrap().parse().unwrap();
     let url = a.body["upload_url"].as_str().unwrap().to_owned();
@@ -167,6 +172,10 @@ async fn tc_133_02_the_finish_and_its_job_are_one_trace() {
     assert_eq!(attr(attempt, "strata.attempt").as_deref(), Some("1"));
     assert_eq!(attr(attempt, "strata.result").as_deref(), Some("Done"));
     assert_eq!(attr(extraction, "strata.format").as_deref(), Some("pdf"));
+    assert_eq!(
+        attr(extraction, "strata.pdf_parser").as_deref(),
+        Some("accurate")
+    );
     assert_eq!(attr(extraction, "strata.exit_class").as_deref(), Some("Ok"));
     assert_eq!(attr(extraction, "strata.parts").as_deref(), Some("2"));
     assert!(attr(extraction, "strata.duration_s").is_some());
@@ -263,6 +272,7 @@ async fn tc_133_04_no_id_in_a_metric() {
         "kind",
         "result",
         "format",
+        "pdf_parser",
     ];
     for (name, attributes) in &points {
         for (k, v) in attributes {
@@ -547,4 +557,30 @@ async fn tc_133_06_the_collector_does_not_listen() {
             "{name}: {log}"
         );
     }
+}
+
+/// Scenario "The extraction time by value": one data point of `strata.extraction.duration` for
+/// `accurate` and one for `robust`.
+#[tokio::test]
+async fn the_extraction_time_by_value() {
+    let t = for_tests();
+    let _g = tracing::dispatcher::set_default(&t.dispatch);
+    let (w, worker) = world(&t).await;
+    upload(&w, &w.a).await;
+    let mut robust = start_body(fixture().len());
+    robust["pdf_parser"] = json!("robust");
+    upload_with(&w, &w.a, robust).await;
+    for _ in 0..2 {
+        assert!(worker.run_one().await.unwrap().is_some(), "the job runs");
+    }
+    t.flush();
+    let mut parsers: Vec<String> = t
+        .metric_points()
+        .into_iter()
+        .filter(|(n, _)| n == "strata.extraction.duration")
+        .flat_map(|(_, a)| a.into_iter().filter(|(k, _)| k == "pdf_parser"))
+        .map(|(_, v)| v)
+        .collect();
+    parsers.sort();
+    assert_eq!(parsers, ["accurate", "robust"]);
 }

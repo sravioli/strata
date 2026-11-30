@@ -315,9 +315,16 @@ impl Metrics {
         self.job_attempts.add(1, &attempt_attributes(kind, result));
     }
 
-    pub fn extraction(&self, format: &'static str, result: &'static str, secs: f64) {
+    /// `pdf_parser` is the value of the revision (0161): it names no tenant.
+    pub fn extraction(
+        &self,
+        format: &'static str,
+        pdf_parser: &'static str,
+        result: &'static str,
+        secs: f64,
+    ) {
         self.extraction_duration
-            .record(secs, &extraction_attributes(format, result));
+            .record(secs, &extraction_attributes(format, pdf_parser, result));
     }
 }
 
@@ -336,9 +343,14 @@ fn attempt_attributes(kind: &'static str, result: &'static str) -> [KeyValue; 2]
     [KeyValue::new("kind", kind), KeyValue::new("result", result)]
 }
 
-fn extraction_attributes(format: &'static str, result: &'static str) -> [KeyValue; 2] {
+fn extraction_attributes(
+    format: &'static str,
+    pdf_parser: &'static str,
+    result: &'static str,
+) -> [KeyValue; 3] {
     [
         KeyValue::new("format", format),
+        KeyValue::new("pdf_parser", pdf_parser),
         KeyValue::new("result", result),
     ]
 }
@@ -470,8 +482,8 @@ mod tests {
             ["kind", "result"]
         );
         assert_eq!(
-            keys(&extraction_attributes("pdf", "ok")),
-            ["format", "result"]
+            keys(&extraction_attributes("pdf", "accurate", "ok")),
+            ["format", "pdf_parser", "result"]
         );
         let reasons = [
             Rejection::Bound,

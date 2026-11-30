@@ -271,6 +271,7 @@ impl Worker {
         let span = tracing::info_span!(
             "extraction",
             strata.format = format,
+            strata.pdf_parser = parser.as_str(),
             strata.duration_s = Empty,
             strata.exit_class = Empty,
             strata.parts = Empty,
@@ -285,7 +286,7 @@ impl Worker {
         let exit = class(&run.stop);
         span.record("strata.duration_s", secs);
         span.record("strata.exit_class", exit);
-        self.metrics.extraction(format, exit, secs);
+        self.metrics.extraction(format, parser.as_str(), exit, secs);
         let out = outcome(run);
         if let Outcome::Text(parts) = &out {
             span.record("strata.parts", parts.len());
