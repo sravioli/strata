@@ -76,13 +76,13 @@ The tasks of this group land in one commit, because the real `strata-extract` ne
 
 ## 9. Docs
 
-- [ ] 9.1 Write the points of the proposal that change a design, in place, as snapshots:
+- [x] 9.1 Write the points of the proposal that change a design, in place, as snapshots:
   - In design 0007, add `ParserNotEnabled` to the classes of "Results and failures", with its row: no parser starts, `Failed`, and the job is `Done`.
   - In design 0161, add `ParserNotEnabled`, `STRATA_INPUT_DIR`, `STRATA_PDFIUM`, `STRATA_JRE` and `STRATA_PDFBOX`, the JRE in the sandbox and the JDK for the build only.
   - In ADR 0011 and design 0049, change each statement that names `pdftotext` or Poppler as the parser of the worker.
 
   Add one Changelog line to each file, with `#161` and the `pull/N/files#diff-<sha256 of the path>` link of the pull request of this change. Do not write "amended" notes or "the owner decided". Use the `domain-modeling` skill for the ADR. Verify: the link of each line opens the diff of that file, and `make lint` passes.
-- [ ] 9.2 In designs 0161 and 0007, fill the column "Automated test" of each test case that this change implements. Verify: `python3 scripts/check-test-cases.py` passes.
+- [x] 9.2 In designs 0161 and 0007, fill the column "Automated test" of each test case that this change implements. Verify: `python3 scripts/check-test-cases.py` passes.
 
 ## 10. Integration and gates
 

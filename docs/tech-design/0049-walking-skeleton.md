@@ -28,7 +28,7 @@ Alice works for the tenant `acme`. Her product backend uploads a PDF and searche
 1. The backend gets a token from the issuer of `acme` and calls `POST /v1/documents` with the file name, the content type and the size. The API creates the document, revision 1 in the state `AwaitingUpload`, and a signed PUT URL. The public status is `uploading`.
 2. The backend sends the bytes to the storage with the URL.
 3. The backend calls `POST /v1/documents/{document_id}/revisions/1/finish`. The API checks the size, sets the revision to `Uploaded` and creates its job, in one transaction. It answers `202` with the URL of the status. The public status is `processing`.
-4. A worker claims the job and starts `strata-extract` in nsjail. The extraction process reads the PDF with `pdftotext` and writes one block of text for each page.
+4. A worker claims the job and starts `strata-extract` in nsjail. The extraction process reads the PDF with the parser of its `pdf_parser` (design 0161) and writes one block of text for each page.
 5. The worker writes the text parts, sets the revision to `Ready`, and ends the job, in one transaction. The public status is `ready`.
 6. The backend polls `GET /v1/documents/{document_id}/revisions/1` until the status is final.
 7. The backend calls `QUERY /v1/search` with `{"q": "quarterly revenue"}`. The answer holds the document, its revision, a score and the page of the best match.
@@ -206,7 +206,7 @@ The finish runs in one tenant transaction. It locks the revision with `select â€
 
 ### Extraction in the skeleton
 
-The skeleton has only PDF, with the program `pdftotext` (`accurate`). It does not have the field `pdf_parser` or PDFium ([#103](https://github.com/sravioli/strata/issues/103)). It runs in nsjail with the limits of 0007. They are 1 GB of memory, 60 seconds of CPU, 120 seconds in total and 50 MB of output. A file in a different format gets `UnsupportedFormat`.
+The skeleton has only PDF. Design 0161 gives it the field `pdf_parser` and three parsers: the program `mutool` of MuPDF (`accurate`, the default), PDFium (`fast`) and Apache PDFBox (`robust`). It runs in nsjail with the limits of 0007. They are 1 GB of memory, 60 seconds of CPU, 120 seconds in total and 50 MB of output. A file in a different format gets `UnsupportedFormat`.
 
 The output of `strata-extract` is one JSON document:
 
@@ -300,7 +300,7 @@ One OpenSpec change for each step, each in its own pull request, in this order:
 
 1. Schema, tenancy and identity. The tables of 0003 and 0021, the roles, `uuidv7()` and PostgreSQL 19, `u128` in `core`, the types of the transactions, `strata admin`, `strata-dev`, and the authentication of the API. The prototype [#100](https://github.com/sravioli/strata/issues/100) chose tokio-postgres.
 2. Upload. `documents`, `revisions`, `upload_slots`, `jobs`, the upload routes, the Garage checks, the cleanup of `jobs` and `upload_slots`, and `revision_step` with its proofs.
-3. The worker and extraction. The claim, the lease, `strata-extract` with `pdftotext` in nsjail, `text_parts` with its index and its grants, the transaction that ends a job, and `strata admin job requeue`.
+3. The worker and extraction. The claim, the lease, `strata-extract` with the PDF parsers of 0161 in nsjail, `text_parts` with its index and its grants, the transaction that ends a job, and `strata admin job requeue`.
 4. Search and status. The search route, the status routes of 0047, `make dev`, and TC-49-01.
 
 `text_parts` is in the third change, because the transaction that ends a job writes the text parts when a revision becomes `Ready`. `strata admin job requeue` is also in the third change, because it belongs to the job lifecycle of 0005.
@@ -325,7 +325,7 @@ One OpenSpec change for each step, each in its own pull request, in this order:
 - New local service: PgBouncer. PostgreSQL moves from 17 to 18.
 - Logs: one line for each request and each job, with no tenant content (0005). Metrics for each bound of 0002 S6 come with M3 ([#61](https://github.com/sravioli/strata/issues/61)). The skeleton logs each rejection at a bound.
 - TC-49-01 runs nsjail in CI, so the CI runner must permit user namespaces (0007, 0048).
-- The skeleton runs only locally and in CI. It has no deployment and no release. The licence text of Poppler in the image waits for the first release ([#105](https://github.com/sravioli/strata/issues/105)).
+- The skeleton runs only locally and in CI. It has no deployment and no release. The licence texts of the parsers in the image wait for the first release ([#105](https://github.com/sravioli/strata/issues/105)).
 
 ### Security and tenant isolation
 
@@ -333,7 +333,7 @@ One OpenSpec change for each step, each in its own pull request, in this order:
 - The GIN index starts with `tenant_id`, so a search of one tenant never reads the index entries of another tenant.
 - The search text goes in the body of `QUERY`, so it is not in URLs or in the access logs of a proxy.
 - `strata-dev` is not in the `strata` crate (TC-21-17). Its key and its tokens exist only locally.
-- An exploit of `pdftotext` reaches one file, as 0007 says.
+- An exploit of a parser reaches one file, as 0007 says.
 
 ### Data and migration
 
@@ -406,7 +406,7 @@ Implementation resolves these points:
 
 - The exact SQL of the migrations, the grants and the policies, with the policy text of 0003 and 0021 (TC-3-06).
 - The PgBouncer image and its pin.
-- The nsjail configuration and the seccomp list for `pdftotext` ([#103](https://github.com/sravioli/strata/issues/103) completes the list). nsjail has no release binaries. A script builds nsjail 3.6, the latest tag, from source at the pinned commit `f78475530b46d0186111a9096b30725f816b55fe`. `make setup` and CI use the same script. If the CI runner blocks the user namespaces of nsjail, CI loads an AppArmor profile that permits user namespaces for the nsjail binary only. CI does not set `kernel.apparmor_restrict_unprivileged_userns` to 0. The control group limits of 0007 work with no root only in a delegated cgroup that holds no process. Thus the worker runs each extraction in a child cgroup of the delegated cgroup of the setting `STRATA_CGROUP`. A failure of nsjail itself (exit 255) is a normal failure of the job, with no change to the revision.
+- The nsjail configuration and the seccomp list for the parsers ([#103](https://github.com/sravioli/strata/issues/103) completes the list). nsjail has no release binaries. A script builds nsjail 3.6, the latest tag, from source at the pinned commit `f78475530b46d0186111a9096b30725f816b55fe`. `make setup` and CI use the same script. If the CI runner blocks the user namespaces of nsjail, CI loads an AppArmor profile that permits user namespaces for the nsjail binary only. CI does not set `kernel.apparmor_restrict_unprivileged_userns` to 0. The control group limits of 0007 work with no root only in a delegated cgroup that holds no process. Thus the worker runs each extraction in a child cgroup of the delegated cgroup of the setting `STRATA_CGROUP`. A failure of nsjail itself (exit 255) is a normal failure of the job, with no change to the revision.
 - The checks of Garage (0006).
 
 These questions belong to later designs:
@@ -434,3 +434,4 @@ These questions belong to later designs:
 - 2026-11-25: Returned one search hit for each matching location, with a snippet (#145, [diff](https://github.com/sravioli/strata/pull/147/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
 - 2026-11-26: Checked the `leakproof` mark in `strata migrate`, limited the time of a request body, and added TLS to PostgreSQL (#154, [diff](https://github.com/sravioli/strata/pull/155/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
 - 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-11-30: Replaced `pdftotext` with the three PDF parsers of design 0161 (#161, [diff](https://github.com/sravioli/strata/pull/167/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
