@@ -514,6 +514,7 @@ fn worker_with(
             queue_every: Duration::from_millis(100),
         },
         metrics: strata::telemetry::Metrics::global(),
+        pdf_parsers: strata::parsers::PdfParser::ALL.to_vec(),
     }
 }
 

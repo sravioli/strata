@@ -103,6 +103,10 @@ name = "cors"
 required-features = ["l1"]
 
 [[test]]
+name = "pdf_parser"
+required-features = ["l1"]
+
+[[test]]
 name = "routes"
 
 [[test]]

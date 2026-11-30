@@ -9,6 +9,7 @@ pub mod db;
 pub mod extraction;
 pub mod limits;
 pub mod migrate;
+pub mod parsers;
 pub mod query;
 pub mod sandbox;
 pub mod search;

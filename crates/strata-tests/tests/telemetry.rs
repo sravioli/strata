@@ -40,6 +40,7 @@ async fn world(t: &ForTests) -> (World, Worker) {
         sandbox: sandbox(&strata_extract(), None, strata::sandbox::LIMITS),
         settings: SETTINGS,
         metrics: t.metrics.clone(),
+        pdf_parsers: strata::parsers::PdfParser::ALL.to_vec(),
     };
     (w, worker)
 }
@@ -318,15 +319,6 @@ async fn no_metrics_endpoint() {
 }
 
 // ---- The processes of `strata api` and `strata worker`.
-
-/// The `strata` binary of the build of this test, as `strata_extract`.
-fn strata_bin() -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    exe.ancestors()
-        .map(|a| a.join("strata"))
-        .find(|p| p.is_file())
-        .unwrap_or_else(|| panic!("build strata first ({})", exe.display()))
-}
 
 struct Process {
     child: Child,

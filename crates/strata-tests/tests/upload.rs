@@ -418,6 +418,7 @@ async fn extracted(fixture: &str, content_type: &str) -> (World, Uuid) {
         sandbox: sandbox(&strata_extract(), None, strata::sandbox::LIMITS),
         settings: SETTINGS,
         metrics: strata::telemetry::Metrics::global(),
+        pdf_parsers: strata::parsers::PdfParser::ALL.to_vec(),
     };
     assert!(worker.run_one().await.unwrap().is_some(), "the job runs");
     (w, d)

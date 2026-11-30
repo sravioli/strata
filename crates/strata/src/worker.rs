@@ -54,6 +54,8 @@ pub struct Worker {
     pub sandbox: Sandbox,
     pub settings: Settings,
     pub metrics: Arc<Metrics>,
+    /// The values of `STRATA_PDF_PARSERS` (0161).
+    pub pdf_parsers: Vec<crate::parsers::PdfParser>,
 }
 
 impl Worker {

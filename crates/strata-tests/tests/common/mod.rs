@@ -296,3 +296,12 @@ pub fn sandbox(
     )
     .unwrap()
 }
+
+/// The `strata` binary of the build of this test.
+pub fn strata_bin() -> std::path::PathBuf {
+    let exe = std::env::current_exe().unwrap();
+    exe.ancestors()
+        .map(|a| a.join("strata"))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("build strata first ({})", exe.display()))
+}
