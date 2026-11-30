@@ -86,7 +86,7 @@ The tasks of this group land in one commit, because the real `strata-extract` ne
 
 ## 10. Integration and gates
 
-- [ ] 10.1 Run `make`, `make l1`, `make l2` and `make verify`. Verify: each target passes, and the coverage of `CONSTRAINTS.md` is at its number or more. `python3 scripts/check-test-cases.py --report` shows each scenario of this change as `implemented`. Only the scenarios with a `PENDING` marker for #102 or #48 stay pending. If the coverage is below the number, add tests. Do not lower the number.
+- [x] 10.1 Run `make`, `make l1`, `make l2` and `make verify`. Verify: each target passes, and the coverage of `CONSTRAINTS.md` is at its number or more. `python3 scripts/check-test-cases.py --report` shows each scenario of this change as `implemented`. Only the scenarios with a `PENDING` marker for #102 or #48 stay pending. If the coverage is below the number, add tests. Do not lower the number.
 
 ## Workflow follow-up
 
