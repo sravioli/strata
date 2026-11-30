@@ -416,6 +416,7 @@ async fn services(w: &World, vars: &[(&str, String)]) -> Services {
             std::env::var(CGROUP).expect("STRATA_CGROUP: run the L1 tests with make l1"),
         ),
     ];
+    worker_vars.extend(parser_vars());
     worker_vars.extend(vars.iter().cloned());
     let worker = Process::start(&["worker"], &w.db, "strata_worker", &worker_vars);
     let start = Instant::now();

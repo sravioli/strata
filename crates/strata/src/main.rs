@@ -69,7 +69,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             let worker = strata::worker::Worker {
                 pool: pool(cfg, POOL_SIZE, POOL_WAIT)?,
                 storage: strata::storage::Storage::from_env()?,
-                sandbox: strata::sandbox::Sandbox::from_env()?,
+                sandbox: strata::sandbox::Sandbox::from_env(&pdf_parsers)?,
                 settings: strata::worker::SETTINGS,
                 metrics: strata::telemetry::Metrics::global(),
                 pdf_parsers,

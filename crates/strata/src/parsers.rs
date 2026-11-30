@@ -7,34 +7,8 @@ pub const PARSERS_VAR: &str = "STRATA_PDF_PARSERS";
 /// The value of `STRATA_PDF_PARSERS` when the variable is absent.
 pub const DEFAULT: &str = "accurate,robust";
 
-/// The value `pdf_parser`. Each value names what the tenant gets, not the engine.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PdfParser {
-    /// MuPDF (`mutool`).
-    Accurate,
-    /// PDFium.
-    Fast,
-    /// Apache PDFBox.
-    Robust,
-}
-
-impl PdfParser {
-    pub const ALL: [PdfParser; 3] = [Self::Accurate, Self::Fast, Self::Robust];
-
-    /// The text of the value, as in the API and in the column `revisions.pdf_parser`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Accurate => "accurate",
-            Self::Fast => "fast",
-            Self::Robust => "robust",
-        }
-    }
-
-    /// The value of an exact text, or `None`.
-    pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| p.as_str() == s)
-    }
-}
+/// The value `pdf_parser`, defined by the extraction process that takes it as its argument.
+pub use strata_extract::PdfParser;
 
 /// The enabled values of `STRATA_PDF_PARSERS`, separated by commas. An absent variable gives
 /// `DEFAULT`. An empty list, an empty item or an item that is not one of the three values is an
@@ -90,13 +64,5 @@ mod tests {
             let e = enabled(Some(bad)).unwrap_err();
             assert!(e.starts_with(PARSERS_VAR), "{bad:?}: {e}");
         }
-    }
-
-    #[test]
-    fn each_value_reads_back() {
-        for p in PdfParser::ALL {
-            assert_eq!(PdfParser::parse(p.as_str()), Some(p));
-        }
-        assert_eq!(PdfParser::parse("mupdf"), None);
     }
 }

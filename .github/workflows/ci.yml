@@ -149,7 +149,7 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       # The L0 tests of strata-extract run the real parsers.
-      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils mupdf-tools
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mupdf-tools
       # The pinned parsers of tech design 0161 (scripts/install-parsers.sh) and the class of PDFBox.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         id: parsers
@@ -277,7 +277,7 @@ jobs:
       - name: Install the parsers and the build dependencies of nsjail
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends poppler-utils mupdf-tools bison flex \
+          sudo apt-get install -y -q --no-install-recommends mupdf-tools bison flex \
             pkg-config protobuf-compiler libprotobuf-dev libnl-route-3-dev
       # The pinned parsers of tech design 0161 (scripts/install-parsers.sh) and the class of PDFBox.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -320,7 +320,7 @@ jobs:
       - name: Install the parsers and the build dependencies of nsjail
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends poppler-utils mupdf-tools bison flex \
+          sudo apt-get install -y -q --no-install-recommends mupdf-tools bison flex \
             pkg-config protobuf-compiler libprotobuf-dev libnl-route-3-dev
       # The pinned parsers of tech design 0161 (scripts/install-parsers.sh) and the class of PDFBox.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0

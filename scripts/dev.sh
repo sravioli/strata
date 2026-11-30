@@ -7,7 +7,8 @@
 #   scripts/dev.sh               run in the foreground. Ctrl-C stops each process that it started.
 #   scripts/dev.sh --background  return when the API answers. The logs go to .strata-dev/*.log.
 #   scripts/dev.sh --stop        stop the processes of an earlier run with --background.
-# Needs Linux, the services of compose.yaml, and nsjail in .tools/bin (make dev builds it).
+# Needs Linux, the services of compose.yaml, nsjail in .tools/bin and the parsers in .tools (make
+# dev builds and installs them), and `mutool` (`mupdf-tools`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -92,10 +93,14 @@ for t in acme globex; do
 done
 
 start api env STRATA_DATABASE_URL="$(db strata_api 6432)" $bin/strata api --listen 127.0.0.1:8080
-# The jails of the worker need a delegated cgroup (scripts/in-cgroup.sh).
+# The jails of the worker need a delegated cgroup (scripts/in-cgroup.sh). The folders of the
+# parsers (0161): only the worker can read the input folder of accurate.
+input="$PWD/$state/input"
+mkdir -p "$input" && chmod 700 "$input"
 start worker env STRATA_DATABASE_URL="$(db strata_worker 6432)" \
   STRATA_NSJAIL="$PWD/.tools/bin/nsjail" STRATA_EXTRACT="$PWD/$bin/strata-extract" \
-  scripts/in-cgroup.sh $bin/strata worker
+  STRATA_INPUT_DIR="$input" STRATA_PDFIUM="$PWD/.tools/pdfium" STRATA_JRE="$PWD/.tools/jre" \
+  STRATA_PDFBOX="$PWD/.tools/pdfbox" scripts/in-cgroup.sh $bin/strata worker
 
 # Any HTTP answer means that the API listens.
 for _ in $(seq 100); do

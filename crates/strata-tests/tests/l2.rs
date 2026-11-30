@@ -35,7 +35,7 @@ fn word() -> String {
     b.iter().map(|x| (b'a' + x % 26) as char).collect()
 }
 
-/// A PDF of one page with `text` (Helvetica, so `pdftotext` reads it).
+/// A PDF of one page with `text` (Helvetica, so each parser reads it).
 fn pdf(text: &str) -> Vec<u8> {
     let stream = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
     let objects = [

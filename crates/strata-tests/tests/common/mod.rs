@@ -276,6 +276,16 @@ pub fn sandbox(
     cgroup: Option<&std::path::Path>,
     limits: strata::sandbox::Limits,
 ) -> strata::sandbox::Sandbox {
+    sandbox_in(extract, cgroup, limits, &input_dir())
+}
+
+/// `sandbox` with `input` as `STRATA_INPUT_DIR`.
+pub fn sandbox_in(
+    extract: &std::path::Path,
+    cgroup: Option<&std::path::Path>,
+    limits: strata::sandbox::Limits,
+    input: &std::path::Path,
+) -> strata::sandbox::Sandbox {
     use strata::sandbox::*;
     let nsjail = std::env::var(NSJAIL)
         .unwrap_or_else(|_| format!("{}/../../.tools/bin/nsjail", env!("CARGO_MANIFEST_DIR")));
@@ -285,16 +295,54 @@ pub fn sandbox(
             .expect("STRATA_CGROUP: run the L1 tests with make l1 (scripts/in-cgroup.sh)"),
     };
     let extract = extract.display().to_string();
+    let mut folders = parser_vars();
+    folders.retain(|(k, _)| *k != INPUT_DIR);
+    folders.push((INPUT_DIR, input.display().to_string()));
     Sandbox::from_vars(
         |k| match k {
             NSJAIL => Some(nsjail.clone()),
             EXTRACT => Some(extract.clone()),
             CGROUP => Some(cgroup.clone()),
-            _ => None,
+            _ => folders
+                .iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.clone()),
         },
         limits,
+        &strata::parsers::PdfParser::ALL,
     )
     .unwrap()
+}
+
+/// The folders of the parsers (0161): the variables of `make l1`, or `.tools/` of `make setup`
+/// and `input_dir`.
+pub fn parser_vars() -> Vec<(&'static str, String)> {
+    use strata::sandbox::*;
+    let tools = format!("{}/../../.tools", env!("CARGO_MANIFEST_DIR"));
+    let folder = |name: &str, default: String| std::env::var(name).unwrap_or(default);
+    vec![
+        (INPUT_DIR, input_dir().display().to_string()),
+        (PDFIUM, folder(PDFIUM, format!("{tools}/pdfium"))),
+        (JRE, folder(JRE, format!("{tools}/jre"))),
+        (PDFBOX, folder(PDFBOX, format!("{tools}/pdfbox"))),
+    ]
+}
+
+/// The input folder of `accurate`: `STRATA_INPUT_DIR` of `make l1`, or a folder of the user with
+/// mode 0700 in the temporary folder.
+pub fn input_dir() -> std::path::PathBuf {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    if let Ok(dir) = std::env::var(strata::sandbox::INPUT_DIR) {
+        return dir.into();
+    }
+    let uid = std::fs::metadata("/proc/self").unwrap().uid();
+    let dir = std::env::temp_dir().join(format!("strata-input-{uid}"));
+    match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => panic!("{}: {e}", dir.display()),
+    }
+    dir
 }
 
 /// The `strata` binary of the build of this test.

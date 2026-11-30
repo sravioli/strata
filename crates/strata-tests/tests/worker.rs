@@ -10,6 +10,7 @@ use strata::admin::requeue;
 use strata::db::job::{ClaimTx, Claimed, End, Finish, end_job, keep_lease, renew};
 use strata::db::{POOL_SIZE, POOL_WAIT, Pool, pool};
 use strata::extraction::Part;
+use strata::parsers::PdfParser;
 use strata::sandbox::{LIMITS, Limits, Stop};
 use strata::worker::{Settings, Worker};
 use strata_core::authorization::{Decision, DenyReason};
@@ -185,7 +186,11 @@ async fn an_expired_lease_gives_the_job_to_a_second_worker() {
     );
     let every = Duration::from_millis(100);
     let run = s
-        .run(b"forever", keep_lease(&d.worker, id, old, every))
+        .run(
+            b"forever",
+            PdfParser::Accurate,
+            keep_lease(&d.worker, id, old, every),
+        )
         .await;
     assert_eq!(run.stop, Stop::Cancelled);
     // The lease of the second worker holds: its renewals continue.
@@ -1194,4 +1199,34 @@ async fn a_page_of_200_kb_is_written_in_four_parts() {
     }
     let text: String = rows.iter().map(|r| r.get::<_, &str>(2)).collect();
     assert_eq!(text, page);
+}
+
+/// Scenario "A revision with a value that the worker does not enable": no extraction starts (with
+/// no object, a run would fail the job), the revision is `Failed` with `ParserNotEnabled`, and the
+/// job is `Done` with no retry.
+#[tokio::test]
+async fn a_revision_with_a_value_that_the_worker_does_not_enable() {
+    let d = db().await;
+    let t = tenant(&d.su).await;
+    let (doc, id) = job(&d.su, t, "").await;
+    d.su.execute(
+        "update revisions set pdf_parser = 'robust' where document_id = $1",
+        &[&doc],
+    )
+    .await
+    .unwrap();
+    let w = Worker {
+        pdf_parsers: vec![PdfParser::Accurate],
+        ..worker(&d, 100)
+    };
+    let End::Done(job) = w.run_one().await.unwrap().unwrap() else {
+        panic!("no lease to lose");
+    };
+    assert_eq!(job.state, JobState::Done);
+    assert_eq!(row(&d.su, id).await.0, "Done");
+    let (state, retry_mark, error_class, ..) = rev(&d.su, doc, 1).await;
+    assert_eq!(
+        (state.as_str(), retry_mark, error_class.as_deref()),
+        ("Failed", false, Some("ParserNotEnabled"))
+    );
 }

@@ -24,6 +24,10 @@ class ParserRunner(unittest.TestCase):
             with self.subTest(job=job):
                 self.assertEqual(runner_of(job, text), "ubuntu-26.04")
 
+    def test_no_step_installs_poppler(self):
+        """Scenario "No Poppler in CI" (spec dev-services)."""
+        self.assertNotIn("poppler-utils", CI.read_text())
+
     def test_the_parse_finds_a_runner_that_moves(self):
         text = "jobs:\n  rust:\n    needs: x\n    runs-on: ubuntu-latest\n    steps: []\n"
         self.assertEqual(runner_of("rust", text), "ubuntu-latest")

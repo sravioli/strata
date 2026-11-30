@@ -393,7 +393,8 @@ fn unique_number() -> u128 {
 // ---- From the upload to the end of the job (task 6.1).
 
 /// Uploads a fixture with `content_type` through the routes, finishes it, and runs its job with
-/// the real `strata-extract` and `pdftotext` in the sandbox. Gives the world and the document.
+/// the real `strata-extract` and `mutool` (no `pdf_parser`) in the sandbox. Gives the world and
+/// the document.
 async fn extracted(fixture: &str, content_type: &str) -> (World, Uuid) {
     use strata::worker::{SETTINGS, Worker};
     // A new database: the worker claims any due job.
