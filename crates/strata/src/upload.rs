@@ -20,6 +20,7 @@ use crate::api::AppState;
 use crate::auth::{Caller, Reject};
 use crate::db::upload::{self as q, NewRevision, Started};
 use crate::db::{IdentityTx, TenantTx};
+use crate::parsers::PdfParser;
 use crate::query::Refused;
 use crate::storage::{self, PUT_EXPIRY};
 
@@ -69,6 +70,7 @@ pub struct StartBody {
     pub file_name: String,
     pub content_type: String,
     pub size: i64,
+    pub pdf_parser: PdfParser,
 }
 
 /// The body rules of 0047 for each route with a JSON body: no `Content-Type` gives `400`, a
@@ -90,10 +92,11 @@ pub fn json_body(content_type: Option<&HeaderValue>, body: &[u8]) -> Result<Valu
 }
 
 /// The rules of the start body: the body rules of 0047, then the fields. Each rejection is the
-/// status of the spec.
+/// status of the spec. `enabled` is the list of `STRATA_PDF_PARSERS` (0161).
 pub fn check_start(
     content_type: Option<&HeaderValue>,
     body: &[u8],
+    enabled: &[PdfParser],
 ) -> Result<StartBody, StatusCode> {
     let v = json_body(content_type, body)?;
     let text = |name: &str| {
@@ -114,10 +117,20 @@ pub fn check_start(
         // A negative integer or a number with a fraction.
         _ => return Err(StatusCode::BAD_REQUEST),
     };
+    // No field gives accurate. A sent value must be one of the three and in the list.
+    let pdf_parser = match v.get("pdf_parser") {
+        None => PdfParser::Accurate,
+        Some(p) => p
+            .as_str()
+            .and_then(PdfParser::parse)
+            .filter(|p| enabled.contains(p))
+            .ok_or(StatusCode::BAD_REQUEST)?,
+    };
     Ok(StartBody {
         file_name,
         content_type,
         size,
+        pdf_parser,
     })
 }
 
@@ -127,6 +140,7 @@ impl StartBody {
             file_name: &self.file_name,
             content_type: &self.content_type,
             size: self.size,
+            pdf_parser: self.pdf_parser,
         }
     }
 }
@@ -160,8 +174,12 @@ async fn upload_tx(id: IdentityTx) -> Result<TenantTx, Reject> {
 async fn start_tx(s: &AppState, req: Request) -> Result<(StartBody, TenantTx), Refused> {
     let (mut parts, body) = req.into_parts();
     let body = read_body(body, BODY_TIMEOUT).await.map_err(Refused::Body)?;
-    let start =
-        check_start(parts.headers.get(header::CONTENT_TYPE), &body).map_err(Refused::Body)?;
+    let start = check_start(
+        parts.headers.get(header::CONTENT_TYPE),
+        &body,
+        &s.pdf_parsers,
+    )
+    .map_err(Refused::Body)?;
     let Caller(id) = Caller::from_request_parts(&mut parts, s).await?;
     let mut tx = upload_tx(id).await?;
     let (waiting, slots) = q::bound_counts(&mut tx).await.map_err(Reject::from)?;
@@ -342,7 +360,7 @@ mod tests {
     }
 
     fn check(b: &[u8]) -> Result<StartBody, StatusCode> {
-        check_start(Some(&json()), b)
+        check_start(Some(&json()), b, &PdfParser::ALL)
     }
 
     #[test]
@@ -419,17 +437,46 @@ mod tests {
         assert_eq!(&ok[..], b"{}");
     }
 
+    /// 0161: no field gives accurate; a sent value must be one of the three and enabled.
+    #[test]
+    fn the_field_pdf_parser() {
+        let with = |v: &str| {
+            format!(r#"{{"file_name": "a", "content_type": "b", "size": 1, "pdf_parser": {v}}}"#)
+                .into_bytes()
+        };
+        assert_eq!(
+            check(&body("a", "b", "1")).unwrap().pdf_parser,
+            PdfParser::Accurate
+        );
+        assert_eq!(
+            check(&with(r#""fast""#)).unwrap().pdf_parser,
+            PdfParser::Fast
+        );
+        for bad in [r#""mupdf""#, r#""""#, r#""Robust""#, "1", "null"] {
+            assert_eq!(check(&with(bad)), Err(StatusCode::BAD_REQUEST), "{bad}");
+        }
+        let only = [PdfParser::Accurate];
+        assert_eq!(
+            check_start(Some(&json()), &with(r#""robust""#), &only),
+            Err(StatusCode::BAD_REQUEST)
+        );
+        assert!(check_start(Some(&json()), &with(r#""accurate""#), &only).is_ok());
+    }
+
     #[test]
     fn the_rules_of_the_body_itself() {
         let ok = body("a", "b", "1");
-        assert_eq!(check_start(None, &ok), Err(StatusCode::BAD_REQUEST));
+        assert_eq!(
+            check_start(None, &ok, &PdfParser::ALL),
+            Err(StatusCode::BAD_REQUEST)
+        );
         let text = HeaderValue::from_static("text/plain");
         assert_eq!(
-            check_start(Some(&text), &ok),
+            check_start(Some(&text), &ok, &PdfParser::ALL),
             Err(StatusCode::UNSUPPORTED_MEDIA_TYPE)
         );
         let charset = HeaderValue::from_static("Application/JSON; charset=utf-8");
-        assert!(check_start(Some(&charset), &ok).is_ok());
+        assert!(check_start(Some(&charset), &ok, &PdfParser::ALL).is_ok());
         let mut at = body("a", "b", "1");
         at.resize(MAX_BODY_BYTES, b' ');
         assert!(check(&at).is_ok());

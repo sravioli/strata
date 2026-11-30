@@ -14,7 +14,6 @@ The start body of `POST /v1/documents` and of `POST /v1/documents/{document_id}/
 
 - **WHEN** a client starts an upload with `pdf_parser` set to `mupdf`
 - **THEN** the API answers `400`, and creates no document, revision or row of `upload_slots`
-- **PENDING** The L1 test comes with this change.
 
 #### Scenario: Values that are not one of the three
 
@@ -67,7 +66,6 @@ The API and the worker SHALL read the variable `STRATA_PDF_PARSERS`. It lists th
 - **GIVEN** `STRATA_PDF_PARSERS` set to `accurate`
 - **WHEN** a client starts an upload with `pdf_parser` set to `robust` or `fast`
 - **THEN** the API answers `400` to each, and creates no revision
-- **PENDING** The L1 test comes with this change.
 
 #### Scenario: A list that is not valid
 

@@ -17,17 +17,17 @@ pub const BOUND_COUNTS: &str = "select (select count(*) from jobs where state = 
 const START_DOCUMENT: &str = "with d as (insert into documents (tenant_id, last_revision) \
      values ($1, 1) returning document_id), \
      s as (insert into upload_slots (created_at) select now() from d returning slot_id) \
-     insert into revisions (tenant_id, document_id, revision, file_name, content_type, size, slot_id) \
-     select $1, d.document_id, 1, $2, $3, $4, s.slot_id from d, s returning document_id, revision";
+     insert into revisions (tenant_id, document_id, revision, file_name, content_type, size, pdf_parser, slot_id) \
+     select $1, d.document_id, 1, $2, $3, $4, $5, s.slot_id from d, s returning document_id, revision";
 
 /// The next revision of a document. The row lock of the update puts two starts in sequence, so
 /// each gets its own number (0049). A document that the policy hides gives no row, and then no
 /// row of `upload_slots` exists either.
 const START_REVISION: &str = "with d as (update documents set last_revision = last_revision + 1 \
-     where tenant_id = $1 and document_id = $5 returning document_id, last_revision), \
+     where tenant_id = $1 and document_id = $6 returning document_id, last_revision), \
      s as (insert into upload_slots (created_at) select now() from d returning slot_id) \
-     insert into revisions (tenant_id, document_id, revision, file_name, content_type, size, slot_id) \
-     select $1, d.document_id, d.last_revision, $2, $3, $4, s.slot_id from d, s \
+     insert into revisions (tenant_id, document_id, revision, file_name, content_type, size, pdf_parser, slot_id) \
+     select $1, d.document_id, d.last_revision, $2, $3, $4, $5, s.slot_id from d, s \
      returning document_id, revision";
 
 pub(super) const LOCK_REVISION: &str = "select state, retry_mark, error_class, no_text, slot_id \
@@ -51,6 +51,7 @@ pub struct NewRevision<'a> {
     pub file_name: &'a str,
     pub content_type: &'a str,
     pub size: i64,
+    pub pdf_parser: crate::parsers::PdfParser,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +86,14 @@ fn started(rows: Vec<tokio_postgres::Row>) -> Option<Started> {
 /// Creates the document and its revision 1, and commits.
 pub async fn start_document(tx: TenantTx, new: &NewRevision<'_>) -> Result<Started, Error> {
     let tenant = tx.tenant_id;
-    let p: Params = &[&tenant, &new.file_name, &new.content_type, &new.size];
+    let parser = new.pdf_parser.as_str();
+    let p: Params = &[
+        &tenant,
+        &new.file_name,
+        &new.content_type,
+        &new.size,
+        &parser,
+    ];
     let rows = tx
         .query_and_end(START_DOCUMENT, "start_document", p, true)
         .await?;
@@ -100,11 +108,13 @@ pub async fn start_revision(
     new: &NewRevision<'_>,
 ) -> Result<Option<Started>, Error> {
     let tenant = tx.tenant_id;
+    let parser = new.pdf_parser.as_str();
     let p: Params = &[
         &tenant,
         &new.file_name,
         &new.content_type,
         &new.size,
+        &parser,
         &document_id,
     ];
     Ok(started(
