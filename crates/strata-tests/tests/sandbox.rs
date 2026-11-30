@@ -257,3 +257,101 @@ async fn the_file_goes_after_a_stop_at_a_limit() {
     assert!(left.is_empty(), "{left:?}");
     std::fs::remove_dir(&dir).unwrap();
 }
+
+/// A new input folder with mode 0700, so that a test can see each file of its runs.
+fn own_input_dir() -> std::path::PathBuf {
+    use std::os::unix::fs::DirBuilderExt;
+    let dir = std::env::temp_dir().join(unique("strata-input"));
+    std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    dir
+}
+
+fn files_in(dir: &std::path::Path) -> Vec<std::fs::DirEntry> {
+    std::fs::read_dir(dir).unwrap().flatten().collect()
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(format!("{}/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+
+fn two_pages() -> Outcome {
+    Outcome::Text(vec![
+        Part {
+            location: 1,
+            text: "alpha page one".into(),
+        },
+        Part {
+            location: 2,
+            text: "bravo page two".into(),
+        },
+    ])
+}
+
+/// TC-161-10: `mutool` reads the file at `/in.pdf`, a write to `/in.pdf` fails, and the file goes
+/// after the run.
+#[tokio::test]
+async fn tc_161_10_the_file_of_accurate() {
+    let dir = own_input_dir();
+    let input = b"write-input and more bytes";
+    let run = sandbox_in(&hostile(), None, SHORT, &dir)
+        .run(input, PdfParser::Accurate, std::future::pending())
+        .await;
+    assert_eq!(run.stop, Stop::Exit(0));
+    assert_eq!(
+        lines(&run),
+        [
+            format!("read /in.pdf Ok({})", input.len()),
+            "write error".into()
+        ]
+    );
+    assert!(files_in(&dir).is_empty());
+    let run = sandbox_in(&strata_extract(), None, LIMITS, &dir)
+        .run(
+            &fixture("two-pages.pdf"),
+            PdfParser::Accurate,
+            std::future::pending(),
+        )
+        .await;
+    assert_eq!(outcome(run), two_pages());
+    assert!(files_in(&dir).is_empty());
+    std::fs::remove_dir(&dir).unwrap();
+}
+
+/// TC-161-11: a run of `robust` has `pids.max` 16 and only `LD_LIBRARY_PATH`. A run of `accurate`
+/// or `fast` keeps `pids.max` 2 and an empty environment. The text of a real run of `robust`
+/// holds no line of the JVM.
+#[tokio::test]
+async fn tc_161_11_the_process_limit_and_the_variable_of_robust() {
+    let s = sandbox(&hostile(), None, SHORT);
+    for parser in PdfParser::ALL {
+        let threads = s.run(b"threads", parser, std::future::pending()).await;
+        assert_eq!(threads.stop, Stop::Exit(0), "{parser:?}");
+        let started: usize = lines(&threads)[0]
+            .trim_start_matches("threads ")
+            .parse()
+            .unwrap();
+        let vars = s.run(b"variables", parser, std::future::pending()).await;
+        assert_eq!(vars.stop, Stop::Exit(0), "{parser:?}");
+        // The coverage runtime of an instrumented build sets this name in the process itself.
+        let vars: Vec<String> = lines(&vars)
+            .into_iter()
+            .filter(|l| !l.starts_with("__LLVM_PROFILE_RT_INIT_ONCE="))
+            .collect();
+        if parser == PdfParser::Robust {
+            assert_eq!(started, 10, "{parser:?}");
+            assert_eq!(vars, ["LD_LIBRARY_PATH=/jre/lib:/jre/lib/server"]);
+        } else {
+            // pids.max 2: the main thread and at most one more.
+            assert!(started < 10, "{parser:?}: {started}");
+            assert!(vars.is_empty(), "{parser:?}: {vars:?}");
+        }
+    }
+    let run = sandbox(&strata_extract(), None, LIMITS)
+        .run(
+            &fixture("two-pages.pdf"),
+            PdfParser::Robust,
+            std::future::pending(),
+        )
+        .await;
+    assert_eq!(outcome(run), two_pages());
+}

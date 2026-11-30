@@ -120,7 +120,6 @@ Each extraction SHALL have the limits of 0007. They are 1 GB of memory, 60 secon
 - **GIVEN** an upload with `pdf_parser` set to `accurate`
 - **WHEN** the worker extracts it
 - **THEN** `mutool` reads the file at `/in.pdf`, a write to `/in.pdf` fails, and the worker removes the file after the run
-- **PENDING** The L1 test comes with this change.
 
 #### Scenario: The file goes after a stop at a limit
 
@@ -138,4 +137,3 @@ A run of `robust` SHALL have `pids.max` 16. Its environment SHALL hold only `LD_
 - **WHEN** the worker extracts it
 - **THEN** the run has `pids.max` 16 and only the variable `LD_LIBRARY_PATH`, and the text holds no warning of the JVM
 - **AND** a run with `accurate` or `fast` keeps `pids.max` 2 and an empty environment
-- **PENDING** The L1 test comes with this change.

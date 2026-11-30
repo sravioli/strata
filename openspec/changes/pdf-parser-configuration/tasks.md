@@ -60,7 +60,7 @@ The tasks of this group land in one commit, because the real `strata-extract` ne
 
 ## 7. Tests of the sandbox and of the worker
 
-- [ ] 7.1 Add three behaviours to the test program `hostile-extract`: write to `/in.pdf`, start 10 threads, and print the environment. Add the L1 tests TC-161-10 and TC-161-11 with the sandbox of group 6. TC-161-11 checks that 10 threads start with `robust` and fail with `accurate` and `fast`. It checks the environment of each run, and that the text of a real run of `robust` holds no line of the JVM. Verify: the tests pass, and TC-7-01, TC-7-02, TC-7-05, TC-7-06 and TC-49-10 still pass. Remove the pending markers of TC-161-10 and TC-161-11.
+- [x] 7.1 Add three behaviours to the test program `hostile-extract`: write to `/in.pdf`, start 10 threads, and print the environment. Add the L1 tests TC-161-10 and TC-161-11 with the sandbox of group 6. TC-161-11 checks that 10 threads start with `robust` and fail with `accurate` and `fast`. It checks the environment of each run, and that the text of a real run of `robust` holds no line of the JVM. Verify: the tests pass, and TC-7-01, TC-7-02, TC-7-05, TC-7-06 and TC-49-10 still pass. Remove the pending markers of TC-161-10 and TC-161-11.
 - [ ] 7.2 Add the attribute `pdf_parser` to `strata.extraction.duration` in `crates/strata/src/telemetry.rs`, and to the span of the extraction. Verify: the L1 test of the scenario "The extraction time by value" passes, and TC-133-04 passes.
 - [ ] 7.3 Add L1 tests with the real `strata-extract` and each of the three parsers in the sandbox. Each test goes from an upload through the finish to the end of the job. Add these tests:
   - TC-161-01, TC-161-03, TC-161-06 and TC-7-11,
