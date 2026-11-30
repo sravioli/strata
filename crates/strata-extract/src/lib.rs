@@ -279,7 +279,11 @@ fn fast(paths: &Paths, bytes: &[u8]) -> Result<String, Exit> {
         })?;
     let mut text = String::new();
     for page in doc.pages().iter() {
-        text.push_str(&page.text().map_err(|_| Exit::Crash)?.all());
+        // PDFium joins a word at a soft hyphen at the end of a line, and gives U+0002 (U+FFFE in
+        // some calls) in place of the hyphen and the line break. They go back, so `clean` joins
+        // the word as it does for the other parsers.
+        let page = page.text().map_err(|_| Exit::Crash)?.all();
+        text.push_str(&page.replace(['\u{2}', '\u{fffe}'], "\u{ad}\n"));
         text.push('\u{c}');
         if text.len() as u64 > MAX_OUTPUT {
             return Err(Exit::OutputTooLarge);

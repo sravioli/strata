@@ -1,0 +1,15 @@
+%!PS
+% One page with a soft hyphen at the end of a line, a right-to-left mark (U+200F) and a
+% control character (U+0007). The font maps code 1 to /sfthyphen, 2 to /uni200F, 3 to /uni0007.
+/Helvetica findfont dup length dict begin
+  { 1 index /FID ne { def } { pop pop } ifelse } forall
+  /Encoding StandardEncoding 256 array copy def
+  Encoding 1 /sfthyphen put
+  Encoding 2 /uni200F put
+  Encoding 3 /uni0007 put
+  currentdict
+end /Marked exch definefont pop
+/Marked findfont 14 scalefont setfont
+72 700 moveto (exam\001) show
+72 680 moveto (ple text \002charlie\003delta) show
+showpage

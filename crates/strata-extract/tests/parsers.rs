@@ -99,3 +99,20 @@ fn a_zip_archive_with_the_name_report_pdf_is_not_a_pdf() {
         );
     }
 }
+
+/// TC-161-03 outside the sandbox: each parser gives the soft hyphen, the bidi mark and the
+/// control character of `marks.pdf`, and `clean` removes them or makes them a space.
+#[test]
+fn no_bidi_mark_control_character_or_soft_hyphen() {
+    for p in PdfParser::ALL {
+        let text = document(p, "marks.pdf")["blocks"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(text.contains("example text"), "{p:?}: {text:?}");
+        assert!(text.contains("charlie delta"), "{p:?}: {text:?}");
+        for c in ['\u{ad}', '\u{200f}', '\u{7}'] {
+            assert!(!text.contains(c), "{p:?}: {text:?}");
+        }
+    }
+}

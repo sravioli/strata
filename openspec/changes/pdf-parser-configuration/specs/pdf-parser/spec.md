@@ -97,21 +97,18 @@ The worker SHALL give the value of the revision to the extraction process. `accu
 - **GIVEN** three uploads of the same PDF, with `pdf_parser` set to `accurate`, `fast` and `robust`
 - **WHEN** the worker extracts each one
 - **THEN** MuPDF, PDFium and PDFBox extract them in this order, and each revision holds its value
-- **PENDING** The L1 test comes with this change.
 
 #### Scenario: TC-7-11 fast and no value
 
 - **GIVEN** two uploads of the same PDF, one with `pdf_parser` set to `fast` and one with no `pdf_parser`
 - **WHEN** the worker extracts each one
 - **THEN** PDFium extracts the first one, MuPDF extracts the second one, and each revision holds its value of `pdf_parser`
-- **PENDING** The L1 test comes with this change.
 
 #### Scenario: TC-161-06 No value gives MuPDF
 
 - **GIVEN** an upload of a PDF with no `pdf_parser`
 - **WHEN** the worker extracts it
 - **THEN** MuPDF extracts it, and the revision holds `accurate`
-- **PENDING** The L1 test comes with this change.
 
 #### Scenario: TC-161-04 Search finds a file of robust
 
@@ -129,14 +126,13 @@ The worker SHALL give the value of the revision to the extraction process. `accu
 
 ### Requirement: The text of each parser is clean
 
-The extraction process SHALL divide the text into pages at the form feed. Then it SHALL apply `clean` to each page before it writes the block. `clean` is the steps of the requirement "Soft hyphens go", then the steps of the requirement "Bidi controls and control characters go".
+The extraction process SHALL divide the text into pages at the form feed. Then it SHALL apply `clean` to each page before it writes the block. For `fast`, the extraction process SHALL first replace each U+0002 and U+FFFE with a soft hyphen and a line break: PDFium gives these characters in place of a soft hyphen at the end of a line. `clean` is the steps of the requirement "Soft hyphens go", then the steps of the requirement "Bidi controls and control characters go".
 
 #### Scenario: TC-161-03 No bidi mark, control character or soft hyphen
 
 - **GIVEN** a PDF with a bidi mark, a stray control character and a soft hyphen in the text of each parser
 - **WHEN** the worker extracts it with each value
 - **THEN** the text parts hold none of the three
-- **PENDING** The L1 test comes with this change.
 
 ### Requirement: Soft hyphens go
 
