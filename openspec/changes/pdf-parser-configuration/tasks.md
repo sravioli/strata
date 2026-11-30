@@ -68,7 +68,7 @@ The tasks of this group land in one commit, because the real `strata-extract` ne
   - "The folders in the sandbox".
 
   Add a fixture PDF with a bidi mark, a stray control character and a soft hyphen in its text, with a `.ps` source as for the other fixtures. Run these scenarios of `extraction-sandbox` with each value: TC-7-07, TC-7-08, "The known text of a PDF", "A PDF with a content type that is not PDF", "A format that is not PDF", "A PDF with a user password", "A PDF with only an owner password" and "A PDF with a broken structure". Verify: the tests pass. Remove the pending markers of TC-161-01, TC-161-03, TC-161-06 and TC-7-11.
-- [ ] 7.4 Add the L2 test TC-161-04 to `crates/strata-tests/tests/l2.rs`: an upload with `robust`, the poll of the status, and a search for a word of the file. Verify: `make l2` passes, and TC-49-01 still passes. Remove the pending marker of TC-161-04.
+- [x] 7.4 Add the L2 test TC-161-04 to `crates/strata-tests/tests/l2.rs`: an upload with `robust`, the poll of the status, and a search for a word of the file. Verify: `make l2` passes, and TC-49-01 still passes. Remove the pending marker of TC-161-04.
 
 ## 8. The tracker
 

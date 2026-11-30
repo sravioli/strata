@@ -115,7 +115,6 @@ The worker SHALL give the value of the revision to the extraction process. `accu
 - **GIVEN** a PDF uploaded with `robust`
 - **WHEN** the worker is done and the client searches for a word of the file
 - **THEN** the search finds the file
-- **PENDING** The L2 test comes with this change.
 
 #### Scenario: TC-161-05 A damaged PDF that only PDFBox reads
 
