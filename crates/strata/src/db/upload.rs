@@ -209,6 +209,7 @@ fn parse_class(s: &str) -> FailureClass {
         "EncryptedFile" => EncryptedFile,
         "MalformedFile" => MalformedFile,
         "InvalidOutput" => InvalidOutput,
+        "ParserNotEnabled" => ParserNotEnabled,
         other => unreachable!("a class that the check constraint refuses: {other}"),
     }
 }
@@ -235,6 +236,7 @@ mod tests {
             EncryptedFile,
             MalformedFile,
             InvalidOutput,
+            ParserNotEnabled,
         ] {
             assert_eq!(parse_class(&format!("{c:?}")), c);
         }

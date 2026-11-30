@@ -582,6 +582,51 @@ async fn a_value_that_is_not_in_its_list_fails() {
     .unwrap();
 }
 
+/// Scenarios "A value out of the list" (spec pdf-parser) and "The class ParserNotEnabled" (spec
+/// revision-lifecycle): `pdf_parser` holds only the three values, with `accurate` as the default.
+#[tokio::test]
+async fn pdf_parser_holds_only_the_three_values() {
+    let t = two_tenants().await;
+    let (doc, _) = document(&t.su, t.a, "AwaitingUpload").await;
+    let parser =
+        t.su.query_one(
+            "select pdf_parser from revisions where document_id = $1",
+            &[&doc],
+        )
+        .await
+        .unwrap()
+        .get::<_, String>(0);
+    assert_eq!(parser, "accurate");
+    for value in ["'mupdf'", "''", "'Accurate'"] {
+        let sql = format!("update revisions set pdf_parser = {value} where document_id = '{doc}'");
+        assert_eq!(
+            sqlstate(t.su.execute(sql.as_str(), &[]).await),
+            "23514",
+            "{sql}"
+        );
+    }
+    let sql = format!("update revisions set pdf_parser = null where document_id = '{doc}'");
+    assert_eq!(
+        sqlstate(t.su.execute(sql.as_str(), &[]).await),
+        "23502",
+        "{sql}"
+    );
+    for value in ["fast", "robust", "accurate"] {
+        t.su.execute(
+            "update revisions set pdf_parser = $2 where document_id = $1",
+            &[&doc, &value],
+        )
+        .await
+        .unwrap();
+    }
+    t.su.execute(
+        "update revisions set state = 'Failed', error_class = 'ParserNotEnabled' where document_id = $1",
+        &[&doc],
+    )
+    .await
+    .unwrap();
+}
+
 async fn columns(c: &Client, table: &str) -> Vec<String> {
     c.query(
         "select column_name::text from information_schema.columns \
