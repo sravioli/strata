@@ -124,8 +124,10 @@ The text of a worksheet: one line for each row with a value, and a tab between t
 
 The limit is 500 MB of expanded bytes for each archive (0007). `strata-extract` checks it two times:
 
-1. Before it decompresses any entry of a DOCX, PPTX or XLSX archive, it adds the uncompressed sizes in the central directory. Above 500 MB, the result is `ArchiveTooLarge`.
+1. Before it decompresses any entry of a DOCX, PPTX or XLSX archive, it adds the uncompressed sizes in the central directory. Above 500 MB, the result is `ArchiveTooLarge`. A sum that overflows is above the limit.
 2. For DOCX and PPTX, it reads each part through one counter for the archive. When the count passes 500 MB, it stops and gives `ArchiveTooLarge`. Thus an archive whose directory gives false sizes stops before the memory limit.
+
+The readers stream each part. `quick-xml` reads from the reader of the entry, and `strata-extract` does not read a whole part into memory. Thus check 2 stops a zip bomb before the memory limit.
 
 `calamine` reads the XLSX archive itself, so check 2 does not apply to XLSX. An XLSX archive with false sizes reaches the memory limit and gets `ExtractionMemory` (0007).
 
@@ -145,6 +147,8 @@ The output of `strata-extract` has these fields (0049):
 - `count` is the count of locations of the file: pages, sections, slides or worksheets. The field is `count`, not `pages`, because a DOCX file has no pages.
 - The `kind` of each block is the location kind of the format in the table of "Formats and locations". `index` is the location number.
 
+The readers of DOCX, PPTX, XLSX and CSV run in the process of `strata-extract`, so no pipe limits their text. Each reader counts the bytes of its text, and stops with `OutputTooLarge` above 50 MB (TC-7-06).
+
 The worker check of 0007 accepts only the kind of the format, an `index` from 1 to `count`, and increasing indexes. A location with no text gets no block, as a page with no text in a PDF. A file with no block gets `NoText`. Each text goes through `clean` of 0161.
 
 ### Exit codes
@@ -153,7 +157,7 @@ The worker check of 0007 accepts only the kind of the format, an `index` from 1 
 
 ### The worker
 
-The worker never opens an archive. Its label of the format for metrics and traces comes from the first bytes only: `pdf`, `zip`, `cfb`, `text` or `other`. When the extraction succeeds, the label is the `format` of the output.
+The worker never opens an archive. Its label of the format for metrics and traces comes from the first bytes only: `pdf`, `zip`, `cfb` or `other`. When the extraction succeeds, the label is the `format` of the output.
 
 ### Licences
 
@@ -220,7 +224,11 @@ L0 covers the detection of each format, the text of each reader, the sections of
 | TC-102-09 | L1 | Given a ZIP archive with no Office main part, and a CFB container with no `EncryptedPackage`. When the worker extracts each one. Then each revision is `Failed` with `UnsupportedFormat`. | | pending |
 | TC-102-10 | L2 | Given a DOCX, a PPTX, an XLSX and a CSV file, each with one known word. When the worker is done and the client searches for each word. Then the search finds each file, with the location of the word. | | pending |
 
-TC-7-03 (a DOCX file above 500 MB gives `ArchiveTooLarge`) and TC-7-09 (the known text of each format) move from pending to automated in this change.
+These test cases move from pending to automated in this change:
+
+- TC-7-03: a DOCX file above 500 MB gives `ArchiveTooLarge`.
+- TC-7-09: the known text of each format.
+- TC-161-07: a DOCX file with `pdf_parser` set to `robust`.
 
 ## Unresolved questions
 

@@ -249,7 +249,7 @@ L0: unit tests cover the reader of each format, the check of the output, and the
 Implementation resolves these points:
 
 - The licence texts and the source offers of the parsers and of the JRE in the worker image.
-- A check of the licences of PDFium, `pdfium-render`, `calamine`, `zip`, `quick-xml` and `csv`.
+- A check of the licences of PDFium, `pdfium-render`, `calamine`, `zip`, `quick-xml`, `csv` and `cfb`.
 - A check that nsjail runs inside the container of the worker on the development system and in CI.
 - The list of system calls for seccomp.
 - The exact fields of the output format.

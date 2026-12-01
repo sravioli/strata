@@ -49,8 +49,12 @@ A public status that does not change, except from `ready` to `superseded`. `read
 _Avoid_: Terminal state, done, complete
 
 **Location**:
-One page, sheet or slide of a revision. A search points to a location, so a reader can open it.
+One page, section, sheet or slide of a revision. A search points to a location, so a reader can open it.
 _Avoid_: Text part, chunk, position
+
+**Section**:
+A location of a DOCX or CSV file. A section of a DOCX file starts at a heading of level 1. A file with no such heading is one section.
+_Avoid_: Chapter, page (of a DOCX file)
 
 **Search hit**:
 One location of a current revision whose text matches a search. A document with matches on five pages gives five search hits.
