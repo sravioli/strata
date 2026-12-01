@@ -229,4 +229,4 @@ TC-7-03 (a DOCX file above 500 MB gives `ArchiveTooLarge`) and TC-7-09 (the know
 
 ## Changelog
 
-- 2026-12-01: Created (#102, [diff](https://github.com/sravioli/strata/pull/PRNUM/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).
+- 2026-12-01: Created (#102, [diff](https://github.com/sravioli/strata/pull/171/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).
