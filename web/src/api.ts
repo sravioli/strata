@@ -44,11 +44,11 @@ export async function call(method: string, path: string, body?: unknown): Promis
   return answer(r);
 }
 
-/** The PUT of the file to the signed URL of Garage. The URL carries the signature. */
-export async function put(url: string, file: File): Promise<Answer> {
+/** The PUT of the file to the signed URL of Garage, with the content type of the start. */
+export async function put(url: string, file: File, contentType: string): Promise<Answer> {
   const r = await fetch(url, {
     method: "PUT",
-    headers: { "content-type": "application/pdf" },
+    headers: { "content-type": contentType },
     body: file,
     credentials: "omit",
   });

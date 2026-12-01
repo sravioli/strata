@@ -1,17 +1,25 @@
 ---
 import Base from "../layouts/Base.astro";
+import { ACCEPT, PDF_PARSERS } from "../formats";
+const fileLabel = "File (PDF, DOCX, PPTX, XLSX or CSV)";
 ---
 
 <Base title="Upload">
   <form id="new">
     <h2>A new document</h2>
-    <label>PDF file <input name="file" type="file" accept="application/pdf,.pdf" required /></label>
+    <label>{fileLabel} <input name="file" type="file" accept={ACCEPT} required /></label>
+    <label class="parser" hidden>PDF parser
+      <select name="pdf_parser">{PDF_PARSERS.map(([v, text]) => <option value={v}>{text}</option>)}</select>
+    </label>
     <button type="submit">Upload</button>
   </form>
   <form id="revision">
     <h2>A new revision of a document</h2>
     <label>Document <select name="document" required></select></label>
-    <label>PDF file <input name="file" type="file" accept="application/pdf,.pdf" required /></label>
+    <label>{fileLabel} <input name="file" type="file" accept={ACCEPT} required /></label>
+    <label class="parser" hidden>PDF parser
+      <select name="pdf_parser">{PDF_PARSERS.map(([v, text]) => <option value={v}>{text}</option>)}</select>
+    </label>
     <button type="submit">Upload the revision</button>
   </form>
   <p id="result" role="status" aria-live="polite"></p>
@@ -20,9 +28,10 @@ import Base from "../layouts/Base.astro";
 <script>
   import { person } from "../auth";
   import { call, describe, put, remember, uploads, type Upload } from "../api";
+  import { contentType, isPdf } from "../formats";
 
   const result = document.getElementById("result")!;
-  const select = document.querySelector<HTMLSelectElement>("#revision select")!;
+  const select = document.querySelector<HTMLSelectElement>("#revision select[name=document]")!;
   const forms = document.querySelectorAll<HTMLFormElement>("form");
 
   function show(text: string, kind: "ok" | "error" | "muted") {
@@ -46,19 +55,18 @@ import Base from "../layouts/Base.astro";
     forms.forEach((f) => f.querySelector("button")!.setAttribute("disabled", ""));
   }
 
-  /** The start, the PUT to the signed URL and the finish. */
-  async function upload(file: File, document_id?: string) {
+  /** The start, the PUT to the signed URL and the finish. `parser` is sent for a PDF only. */
+  async function upload(file: File, parser: string, document_id?: string) {
     const path = document_id ? `/v1/documents/${document_id}/revisions` : "/v1/documents";
+    const type = contentType(file);
     show(`Starting the upload of ${file.name}…`, "muted");
-    const start = await call("POST", path, {
-      file_name: file.name,
-      content_type: "application/pdf",
-      size: file.size,
-    });
+    const body: Record<string, unknown> = { file_name: file.name, content_type: type, size: file.size };
+    if (isPdf(file)) body.pdf_parser = parser;
+    const start = await call("POST", path, body);
     if (start.status !== 201) return show(`The start failed: ${describe(start)}`, "error");
     const { document_id: d, revision: r, upload_url } = start.json;
     show(`Sending ${file.name} to the storage…`, "muted");
-    const sent = await put(upload_url, file);
+    const sent = await put(upload_url, file, type);
     if (!sent.ok) return show(`The PUT to the storage failed: ${describe(sent)}`, "error");
     remember(p!, { document_id: d, revision: r, file_name: file.name });
     const finish = await call("POST", `/v1/documents/${d}/revisions/${r}/finish`);
@@ -68,14 +76,23 @@ import Base from "../layouts/Base.astro";
   }
 
   for (const form of forms) {
+    const input = form.elements.namedItem("file") as HTMLInputElement;
+    const parser = form.querySelector<HTMLLabelElement>(".parser")!;
+    const showParser = () => {
+      const file = input.files?.[0];
+      parser.hidden = !(file && isPdf(file));
+    };
+    input.addEventListener("change", showParser);
+    form.addEventListener("reset", () => setTimeout(showParser));
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const file = (form.elements.namedItem("file") as HTMLInputElement).files?.[0];
+      const file = input.files?.[0];
       if (!file) return;
+      const value = (form.elements.namedItem("pdf_parser") as HTMLSelectElement).value;
       const button = form.querySelector("button")!;
       button.disabled = true;
       try {
-        await upload(file, form.id === "revision" ? select.value : undefined);
+        await upload(file, value, form.id === "revision" ? select.value : undefined);
         form.reset();
       } catch (err) {
         show(`The upload failed: ${err instanceof Error ? err.message : String(err)}`, "error");

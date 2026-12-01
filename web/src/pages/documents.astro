@@ -15,6 +15,7 @@ import Base from "../layouts/Base.astro";
 <script>
   import { person } from "../auth";
   import { MAX_BATCH, call, describe, uploads } from "../api";
+  import { failure } from "../formats";
 
   const note = document.getElementById("note")!;
   const table = document.getElementById("list") as HTMLTableElement;
@@ -33,14 +34,18 @@ import Base from "../layouts/Base.astro";
   const p = await person();
   const list = p ? uploads(p).slice(-MAX_BATCH).reverse() : [];
   if (!p) note.textContent = "Sign in on the Account page first.";
-  else if (list.length === 0) note.textContent = "No uploads yet. Upload a PDF on the Upload page.";
+  else if (list.length === 0) note.textContent = "No uploads yet. Upload a file on the Upload page.";
   else {
     const rows = new Map<string, HTMLTableCellElement>();
     for (const u of list) {
       const row = body.insertRow();
       cell(row, u.file_name);
       cell(row, u.document_id, true);
-      cell(row, String(u.revision));
+      // The revision links to the status of this one revision.
+      const link = document.createElement("a");
+      link.href = `/revision?document_id=${encodeURIComponent(u.document_id)}&revision=${u.revision}`;
+      link.textContent = String(u.revision);
+      row.insertCell().append(link);
       rows.set(`${u.document_id}/${u.revision}`, cell(row, "…"));
     }
     table.hidden = false;
@@ -58,7 +63,7 @@ import Base from "../layouts/Base.astro";
       for (const s of a.json.revisions) {
         const td = rows.get(`${s.document_id}/${s.revision}`);
         if (!td) continue;
-        td.textContent = s.state + (s.error_class ? ` (${s.error_class})` : "") + (s.no_text ? " (no text)" : "");
+        td.textContent = s.state + (s.error_class ? `: ${failure(s.error_class)}` : "") + (s.no_text ? " (no text)" : "");
         td.dataset.state = s.state;
       }
       if (a.retryAfter !== null) {
