@@ -157,4 +157,4 @@ The proofs replace no test. The L0 tests of `archive.rs`, `extraction.rs` and `s
 
 ## Changelog
 
-- 2026-12-01: Created (#176).
+- 2026-12-01: Created (#176, [diff](https://github.com/sravioli/strata/pull/178/files#diff-954302671c13781647b00dcd922bffbe1df6c914b5dd423ea843f534528d16fc)).
