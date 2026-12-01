@@ -1,0 +1,1 @@
+Tech design: [docs/tech-design/0065-demo-frontend.md](../../../docs/tech-design/0065-demo-frontend.md). This change needs no other design: the site shows the answer of the batch status of 0047, and keeps its uploads as 0065 says.

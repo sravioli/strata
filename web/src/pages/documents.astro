@@ -5,6 +5,10 @@ import Base from "../layouts/Base.astro";
 <Base title="Documents">
   <p class="muted">The uploads of this browser for the signed-in person. The API has no list route yet (#140).</p>
   <p id="note" role="status" aria-live="polite"></p>
+  <p id="unknown" hidden>
+    The API does not know some uploads of this list, for example after a reset of the local database.
+    <button type="button">Forget them in this browser</button>
+  </p>
   <table id="list" hidden>
     <caption class="muted">Status from <code>QUERY /v1/revisions</code></caption>
     <thead><tr><th scope="col">File</th><th scope="col">Document</th><th scope="col">Revision</th><th scope="col">Status</th></tr></thead>
@@ -14,12 +18,13 @@ import Base from "../layouts/Base.astro";
 
 <script>
   import { person } from "../auth";
-  import { MAX_BATCH, call, describe, uploads } from "../api";
+  import { MAX_BATCH, call, describe, forget, uploads } from "../api";
   import { failure } from "../formats";
 
   const note = document.getElementById("note")!;
   const table = document.getElementById("list") as HTMLTableElement;
   const body = table.tBodies[0];
+  const unknown = document.getElementById("unknown")!;
 
   function cell(row: HTMLTableRowElement, text: string, code = false) {
     const td = row.insertCell();
@@ -60,12 +65,32 @@ import Base from "../layouts/Base.astro";
         note.textContent = `The status read failed: ${describe(a)}`;
         return;
       }
+      // The batch status omits a revision that does not exist (0047).
+      const missing = new Set(rows.keys());
       for (const s of a.json.revisions) {
+        missing.delete(`${s.document_id}/${s.revision}`);
         const td = rows.get(`${s.document_id}/${s.revision}`);
         if (!td) continue;
         td.textContent = s.state + (s.error_class ? `: ${failure(s.error_class)}` : "") + (s.no_text ? " (no text)" : "");
         td.dataset.state = s.state;
       }
+      for (const id of missing) {
+        const td = rows.get(id)!;
+        td.textContent = "not found";
+        td.dataset.state = "not_found";
+      }
+      // The person forgets them: a replica can omit a new revision for some seconds (0047).
+      unknown.hidden = missing.size === 0;
+      unknown.querySelector("button")!.onclick = () => {
+        forget(p!, missing);
+        for (const id of missing) {
+          rows.get(id)!.parentElement!.remove();
+          rows.delete(id);
+        }
+        // The next read after a Retry-After names only the uploads that stay.
+        list.splice(0, list.length, ...list.filter((u) => rows.has(`${u.document_id}/${u.revision}`)));
+        unknown.hidden = true;
+      };
       if (a.retryAfter !== null) {
         note.className = "muted";
         note.textContent = `Some uploads are not final. The page reads them again in ${a.retryAfter} s.`;

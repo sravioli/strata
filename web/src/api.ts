@@ -85,3 +85,9 @@ export function remember(p: Person, u: Upload): void {
   list.push(u);
   localStorage.setItem(key(p), JSON.stringify(list));
 }
+
+/** Removes the uploads of `gone` ("document_id/revision") from the list of the person. */
+export function forget(p: Person, gone: Set<string>): void {
+  const list = uploads(p).filter((u) => !gone.has(`${u.document_id}/${u.revision}`));
+  localStorage.setItem(key(p), JSON.stringify(list));
+}
