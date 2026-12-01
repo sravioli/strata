@@ -180,7 +180,7 @@ The worker SHALL read the object of the revision from the storage with its crede
 
 ### Requirement: The worker process
 
-`strata worker` SHALL connect as `strata_worker`. It SHALL run at most 2 jobs at the same time. With no job, it SHALL poll after 1 second, two times longer after each empty poll, up to 10 seconds. It SHALL run the cleanup of `Done` jobs each 60 seconds. Its logs SHALL hold no tenant content.
+`strata worker` SHALL connect as `strata_worker`. It SHALL run at most 2 jobs at the same time. With no job, it SHALL poll after 1 second, two times longer after each empty poll, up to 10 seconds. It SHALL run the cleanup of `Done` jobs each 60 seconds. Its logs SHALL hold no tenant content. It SHALL read the setting of a parser only when its `STRATA_PDF_PARSERS` holds the value of that parser.
 
 #### Scenario: The cleanup runs in the worker
 
@@ -192,6 +192,23 @@ The worker SHALL read the object of the revision from the storage with its crede
 
 - **WHEN** `strata worker` starts with no `STRATA_NSJAIL`, no `STRATA_EXTRACT` or no `STRATA_CGROUP`, with a path that does not exist, or with a cgroup that it cannot write
 - **THEN** it stops with an error that names the variable
+
+#### Scenario: A folder of a parser that is missing
+
+- **GIVEN** `STRATA_PDF_PARSERS` set to `accurate,fast,robust`
+- **WHEN** `strata worker` starts with no `STRATA_INPUT_DIR`, `STRATA_PDFIUM`, `STRATA_JRE` or `STRATA_PDFBOX`, or with a folder that does not exist
+- **THEN** it stops with an error that names the variable
+
+#### Scenario: An input folder that other users can read
+
+- **WHEN** `strata worker` starts with a `STRATA_INPUT_DIR` that has a right for the group or for other users, or that belongs to a different user
+- **THEN** it stops with an error that names `STRATA_INPUT_DIR`
+
+#### Scenario: No folder of a parser that is not enabled
+
+- **GIVEN** `STRATA_PDF_PARSERS` set to `accurate`
+- **WHEN** `strata worker` starts with `STRATA_INPUT_DIR` and with no `STRATA_PDFIUM`, `STRATA_JRE` or `STRATA_PDFBOX`
+- **THEN** it starts
 
 ### Requirement: A job carries the trace context of its request
 
@@ -205,3 +222,13 @@ The worker SHALL read the object of the revision from the storage with its crede
 - **GIVEN** a job row with null
 - **WHEN** the worker claims it
 - **THEN** the job runs, and its span is a root span
+
+### Requirement: The settings of the parsers
+
+`strata worker` SHALL read one folder for each enabled parser. `STRATA_INPUT_DIR` SHALL hold the file of each run of `accurate`. It SHALL exist, belong to the user of the worker, and give no right to the group or to other users. The worker SHALL NOT create it. `STRATA_PDFIUM` SHALL hold `libpdfium.so` for `fast`. `STRATA_JRE` SHALL hold the JRE for `robust`. `STRATA_PDFBOX` SHALL hold the PDFBox jar and the class of Strata for `robust`.
+
+#### Scenario: The folders in the sandbox
+
+- **GIVEN** a worker with `STRATA_PDF_PARSERS` set to `accurate,fast,robust` and each folder set
+- **WHEN** it extracts one PDF with each value
+- **THEN** each revision is `Ready`
