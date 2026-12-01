@@ -22,10 +22,7 @@ fn extract(parser: PdfParser, name: &str) -> (Exit, Vec<u8>) {
     };
     let bytes = std::fs::read(fixture(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
     let mut out = Vec::new();
-    (
-        run(Some(parser.as_str()), &paths, &bytes[..], &mut out),
-        out,
-    )
+    (run(&[parser.as_str()], &paths, &bytes[..], &mut out), out)
 }
 
 fn document(parser: PdfParser, name: &str) -> serde_json::Value {
@@ -36,7 +33,7 @@ fn document(parser: PdfParser, name: &str) -> serde_json::Value {
 
 #[test]
 fn the_known_text_of_a_pdf() {
-    let expected = serde_json::json!({"format": "pdf", "pages": 2, "blocks": [
+    let expected = serde_json::json!({"format": "pdf", "count": 2, "blocks": [
         {"kind": "page", "index": 1, "text": "alpha page one"},
         {"kind": "page", "index": 2, "text": "bravo page two"},
     ]});
@@ -50,7 +47,7 @@ fn a_scanned_pdf_with_no_text_gives_no_blocks() {
     for p in PdfParser::ALL {
         assert_eq!(
             document(p, "scan-no-text.pdf"),
-            serde_json::json!({"format": "pdf", "pages": 1, "blocks": []}),
+            serde_json::json!({"format": "pdf", "count": 1, "blocks": []}),
             "{p:?}"
         );
     }

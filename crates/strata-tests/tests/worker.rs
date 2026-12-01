@@ -189,6 +189,7 @@ async fn an_expired_lease_gives_the_job_to_a_second_worker() {
         .run(
             b"forever",
             PdfParser::Accurate,
+            false,
             keep_lease(&d.worker, id, old, every),
         )
         .await;
@@ -325,6 +326,7 @@ fn text(words: &str) -> Finish {
     Finish::Extraction(
         RevisionEvent::Extracted(false),
         vec![Part {
+            kind: "page",
             location: 1,
             text: words.into(),
         }],
@@ -1173,9 +1175,9 @@ async fn a_page_of_200_kb_is_written_in_four_parts() {
     let t = tenant(&d.su).await;
     let (doc, _) = job(&d.su, t, "").await;
     let page = "word ".repeat(200 * 1024 / 5);
-    let output = serde_json::json!({"format": "pdf", "pages": 1,
+    let output = serde_json::json!({"format": "pdf", "count": 1,
         "blocks": [{"kind": "page", "index": 1, "text": page}]});
-    let parts = strata::extraction::check(output.to_string().as_bytes()).unwrap();
+    let (_, parts) = strata::extraction::check(output.to_string().as_bytes()).unwrap();
     let c = claim(&d).await;
     end(
         &d.worker,
@@ -1201,14 +1203,15 @@ async fn a_page_of_200_kb_is_written_in_four_parts() {
     assert_eq!(text, page);
 }
 
-/// Scenario "A revision with a value that the worker does not enable": no extraction starts (with
-/// no object, a run would fail the job), the revision is `Failed` with `ParserNotEnabled`, and the
-/// job is `Done` with no retry.
+/// Scenario "A revision with a value that the worker does not enable": the worker reads the bytes
+/// of a PDF, and no extraction starts (`strata-extract` would fail on these bytes). The revision
+/// is `Failed` with `ParserNotEnabled`, and the job is `Done` with no retry.
 #[tokio::test]
 async fn a_revision_with_a_value_that_the_worker_does_not_enable() {
     let d = db().await;
     let t = tenant(&d.su).await;
     let (doc, id) = job(&d.su, t, "").await;
+    object(t, doc, 1, b"%PDF-1.7 no valid structure").await;
     d.su.execute(
         "update revisions set pdf_parser = 'robust' where document_id = $1",
         &[&doc],

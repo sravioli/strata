@@ -10,10 +10,21 @@ use crate::sandbox::{Run, Stop};
 /// of PostgreSQL.
 pub const MAX_PART: usize = 64 * 1024;
 
+/// The location kind of each format (design 0102).
+const KINDS: [(&str, &str); 5] = [
+    ("pdf", "page"),
+    ("docx", "section"),
+    ("pptx", "slide"),
+    ("xlsx", "sheet"),
+    ("csv", "section"),
+];
+
 /// One text part of a revision: the location of its block, and at most `MAX_PART` bytes of text.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Part {
-    /// The page, from 1.
+    /// `page`, `section`, `slide` or `sheet`.
+    pub kind: &'static str,
+    /// The number of the location, from 1.
     pub location: u32,
     pub text: String,
 }
@@ -21,8 +32,8 @@ pub struct Part {
 /// The result of one run, for the transaction that ends the job.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// The text of the file. No part is the class `NoText` (0007).
-    Text(Vec<Part>),
+    /// The format of the output and the text of the file. No part is the class `NoText` (0007).
+    Text(&'static str, Vec<Part>),
     /// A class of 0007 for the revision.
     Failed(FailureClass),
     /// nsjail could not start the sandbox: a normal failure of the job, with no change to the
@@ -47,6 +58,7 @@ pub fn class(stop: &Stop) -> &'static str {
             Some(Exit::EncryptedFile) => "EncryptedFile",
             Some(Exit::MalformedFile) => "MalformedFile",
             Some(Exit::OutputTooLarge) => "ExitOutputTooLarge",
+            Some(Exit::ArchiveTooLarge) => "ArchiveTooLarge",
             Some(Exit::Crash) | None => "ExitCrash",
         },
     }
@@ -64,13 +76,14 @@ pub fn outcome(run: Run) -> Outcome {
         Stop::Crash => Outcome::Failed(ExtractionCrash),
         Stop::Exit(code) => match Exit::from_code(code) {
             Some(Exit::Ok) => match check(&run.output) {
-                Some(parts) => Outcome::Text(parts),
+                Some((format, parts)) => Outcome::Text(format, parts),
                 None => Outcome::Failed(InvalidOutput),
             },
             Some(Exit::UnsupportedFormat) => Outcome::Failed(UnsupportedFormat),
             Some(Exit::EncryptedFile) => Outcome::Failed(EncryptedFile),
             Some(Exit::MalformedFile) => Outcome::Failed(MalformedFile),
             Some(Exit::OutputTooLarge) => Outcome::Failed(ExtractionOutputTooLarge),
+            Some(Exit::ArchiveTooLarge) => Outcome::Failed(ArchiveTooLarge),
             // A code that `strata-extract` does not give is a crash too.
             Some(Exit::Crash) | None => Outcome::Failed(ExtractionCrash),
         },
@@ -82,7 +95,7 @@ pub fn outcome(run: Run) -> Outcome {
 #[serde(deny_unknown_fields)]
 struct Output {
     format: String,
-    pages: u32,
+    count: u32,
     blocks: Vec<Block>,
 }
 
@@ -95,27 +108,27 @@ struct Block {
 }
 
 /// The check of E6 of 0007: the output is untrusted input. It must be JSON with the fields of the
-/// format, valid UTF-8 (`serde_json` rejects other bytes), and each block a page of the file, in
-/// order, with no NUL character. `None` is the result `InvalidOutput`. The caller checks the size.
-pub fn check(output: &[u8]) -> Option<Vec<Part>> {
+/// format, valid UTF-8 (`serde_json` rejects other bytes), one of the formats of design 0102, and
+/// each block a location of the kind of its format, in order, with no NUL character. `None` is
+/// the result `InvalidOutput`. The caller checks the size.
+pub fn check(output: &[u8]) -> Option<(&'static str, Vec<Part>)> {
     let output: Output = serde_json::from_slice(output).ok()?;
-    if output.format != "pdf" {
-        return None;
-    }
+    let (format, kind) = KINDS.into_iter().find(|(f, _)| *f == output.format)?;
     let mut last = 0;
     let mut parts = Vec::new();
     for block in output.blocks {
-        let in_order = last < block.index && block.index <= output.pages;
-        if block.kind != "page" || !in_order || block.text.contains('\0') {
+        let in_order = last < block.index && block.index <= output.count;
+        if block.kind != kind || !in_order || block.text.contains('\0') {
             return None;
         }
         last = block.index;
         parts.extend(split(&block.text).into_iter().map(|text| Part {
+            kind,
             location: block.index,
             text: text.to_owned(),
         }));
     }
-    Some(parts)
+    Some((format, parts))
 }
 
 /// The parts of a block (0049): a cut at the last whitespace before `MAX_PART`, or at the last
@@ -154,13 +167,17 @@ mod tests {
     #[test]
     fn each_stop_gives_one_result() {
         use FailureClass::*;
-        let text = br#"{"format":"pdf","pages":1,"blocks":[{"kind":"page","index":1,"text":"a"}]}"#;
+        let text = br#"{"format":"pdf","count":1,"blocks":[{"kind":"page","index":1,"text":"a"}]}"#;
         assert_eq!(
             run(Stop::Exit(0), text),
-            Outcome::Text(vec![Part {
-                location: 1,
-                text: "a".into()
-            }])
+            Outcome::Text(
+                "pdf",
+                vec![Part {
+                    kind: "page",
+                    location: 1,
+                    text: "a".into()
+                }]
+            )
         );
         assert_eq!(run(Stop::Exit(0), b"{}"), Outcome::Failed(InvalidOutput));
         // A memory stop wins over valid output (task 1.2 of #49).
@@ -191,6 +208,10 @@ mod tests {
                 Outcome::Failed(ExtractionOutputTooLarge),
             ),
             (
+                Stop::Exit(Exit::ArchiveTooLarge.code()),
+                Outcome::Failed(ArchiveTooLarge),
+            ),
+            (
                 Stop::Exit(Exit::Crash.code()),
                 Outcome::Failed(ExtractionCrash),
             ),
@@ -207,24 +228,47 @@ mod tests {
 
     #[test]
     fn valid_output_gives_one_part_for_each_page() {
-        let parts = check(br#"{"format":"pdf","pages":3,"blocks":[{"kind":"page","index":1,"text":"a"},{"kind":"page","index":3,"text":"c"}]}"#);
+        let parts = check(br#"{"format":"pdf","count":3,"blocks":[{"kind":"page","index":1,"text":"a"},{"kind":"page","index":3,"text":"c"}]}"#);
         assert_eq!(
             parts,
-            Some(vec![
-                Part {
-                    location: 1,
-                    text: "a".into()
-                },
-                Part {
-                    location: 3,
-                    text: "c".into()
-                }
-            ])
+            Some((
+                "pdf",
+                vec![
+                    Part {
+                        kind: "page",
+                        location: 1,
+                        text: "a".into()
+                    },
+                    Part {
+                        kind: "page",
+                        location: 3,
+                        text: "c".into()
+                    }
+                ]
+            ))
         );
         assert_eq!(
-            check(br#"{"format":"pdf","pages":1,"blocks":[]}"#),
-            Some(vec![])
+            check(br#"{"format":"pdf","count":1,"blocks":[]}"#),
+            Some(("pdf", vec![]))
         );
+    }
+
+    /// Each format of design 0102 gives the kind of its locations.
+    #[test]
+    fn each_format_has_the_kind_of_its_locations() {
+        for (format, kind) in KINDS {
+            let output = serde_json::json!({"format": format, "count": 2, "blocks": [{"kind": kind, "index": 2, "text": "a"}]});
+            let (f, parts) = check(output.to_string().as_bytes()).unwrap();
+            assert_eq!((f, parts[0].kind, parts[0].location), (format, kind, 2));
+        }
+    }
+
+    /// Scenario "A kind that is not the kind of the format".
+    #[test]
+    fn a_kind_that_is_not_the_kind_of_the_format() {
+        invalid(br#"{"format":"docx","count":1,"blocks":[{"kind":"page","index":1,"text":"a"}]}"#);
+        invalid(br#"{"format":"csv","count":1,"blocks":[{"kind":"sheet","index":1,"text":"a"}]}"#);
+        invalid(br#"{"format":"odt","count":1,"blocks":[]}"#);
     }
 
     /// Scenario "Each form of output that fails the check".
@@ -232,32 +276,32 @@ mod tests {
     fn each_form_of_output_that_fails_the_check() {
         invalid(b"not json");
         invalid(b"");
-        invalid(br#"{"format":"pdf","pages":1}"#);
+        invalid(br#"{"format":"pdf","count":1}"#);
         invalid(br#"{"format":"pdf","blocks":[]}"#);
-        invalid(br#"{"format":"pdf","pages":1,"blocks":[{"kind":"page","index":1}]}"#);
+        invalid(br#"{"format":"pdf","count":1,"blocks":[{"kind":"page","index":1}]}"#);
         invalid(b"{\"format\":\"pdf\",\"pages\":1,\"blocks\":[{\"kind\":\"page\",\"index\":1,\"text\":\"\xff\xfe\"}]}");
-        invalid(br#"{"format":"pdf","pages":1,"blocks":[{"kind":"page","index":0,"text":"a"}]}"#);
+        invalid(br#"{"format":"pdf","count":1,"blocks":[{"kind":"page","index":0,"text":"a"}]}"#);
     }
 
     #[test]
     fn other_output_that_fails_the_check() {
-        invalid(br#"{"format":"docx","pages":1,"blocks":[]}"#);
-        invalid(br#"{"format":"pdf","pages":1,"blocks":[],"path":"/etc"}"#);
-        invalid(br#"{"format":"pdf","pages":1,"blocks":[{"kind":"sheet","index":1,"text":"a"}]}"#);
-        invalid(br#"{"format":"pdf","pages":1,"blocks":[{"kind":"page","index":2,"text":"a"}]}"#);
-        invalid(br#"{"format":"pdf","pages":2,"blocks":[{"kind":"page","index":2,"text":"a"},{"kind":"page","index":1,"text":"b"}]}"#);
+        invalid(br#"{"format":"pdf","pages":1,"blocks":[]}"#);
+        invalid(br#"{"format":"pdf","count":1,"blocks":[],"path":"/etc"}"#);
+        invalid(br#"{"format":"pdf","count":1,"blocks":[{"kind":"sheet","index":1,"text":"a"}]}"#);
+        invalid(br#"{"format":"pdf","count":1,"blocks":[{"kind":"page","index":2,"text":"a"}]}"#);
+        invalid(br#"{"format":"pdf","count":2,"blocks":[{"kind":"page","index":2,"text":"a"},{"kind":"page","index":1,"text":"b"}]}"#);
         invalid(
-            br#"{"format":"pdf","pages":1,"blocks":[{"kind":"page","index":1,"text":"a\u0000"}]}"#,
+            br#"{"format":"pdf","count":1,"blocks":[{"kind":"page","index":1,"text":"a\u0000"}]}"#,
         );
-        invalid(br#"{"format":"pdf","pages":-1,"blocks":[]}"#);
+        invalid(br#"{"format":"pdf","count":-1,"blocks":[]}"#);
     }
 
     /// Scenario "A page of 200 KB goes in four parts".
     #[test]
     fn a_page_of_200_kb_goes_in_four_parts() {
         let page = "word ".repeat(200 * 1024 / 5);
-        let output = serde_json::json!({"format": "pdf", "pages": 1, "blocks": [{"kind": "page", "index": 1, "text": page}]});
-        let parts = check(output.to_string().as_bytes()).unwrap();
+        let output = serde_json::json!({"format": "pdf", "count": 1, "blocks": [{"kind": "page", "index": 1, "text": page}]});
+        let (_, parts) = check(output.to_string().as_bytes()).unwrap();
         assert_eq!(parts.len(), 4);
         assert!(
             parts

@@ -85,7 +85,7 @@ The worker reads `content_type` and `file_name` of the revision. The revision ha
 - The media type of `content_type`, with no parameters, is `text/csv`, in any case.
 - `file_name` ends with `.csv`, in any case.
 
-The worker gives the hint to `strata-extract` as a second argument, `csv`. The first argument stays the value of `pdf_parser`.
+The worker gives the hint to `strata-extract` as a second argument, `csv`. The first argument stays the value of `pdf_parser`. A second argument that is not `csv`, and a third argument, give `Crash`, as a first argument that is not one of the three values does.
 
 The hint selects a reader only in step 4 of "Detection", when the bytes are already text. It never selects a parser for bytes that are not text. Thus a ZIP archive with the name `report.csv` is DOCX, PPTX, XLSX or `UnsupportedFormat`, from its bytes (TC-7-07). The worst result of a false hint is that a text file becomes CSV. The CSV reader is safe Rust, and the text of a CSV file is close to the text of the file.
 
@@ -101,8 +101,9 @@ The text:
 - A tab at the end of each table cell (`w:tc`). The end of the last paragraph of a cell gives no newline, so one row of a table is one line.
 - The text of text boxes, because a text box is inside `word/document.xml`.
 - No text that a tracked change removes (`w:delText`), and no field codes (`w:instrText`).
+- No content of `mc:Fallback`. Word writes a text box two times, in `mc:Choice` and in `mc:Fallback` of `mc:AlternateContent`, so the text comes one time. This rule applies to each Office part.
 
-Sections: a paragraph with the outline level 0 starts a new section. The outline level comes from `w:outlineLvl` in the properties of the paragraph. When the paragraph has none, it comes from its style in `word/styles.xml`. When that style has none, it comes from the parent style (`w:basedOn`), to a depth of 10. The built-in style "Heading 1" has the outline level 0 in each language of Word. The text before the first such paragraph is section 1. When section 1 has no text, the first heading is in section 1. Thus a file with no headings is one section, and a file that starts with a heading does not start with an empty section.
+Sections: a paragraph with the outline level 0 that is in no table cell starts a new section. The outline level comes from `w:outlineLvl` in the properties of the paragraph. When the paragraph has none, it comes from its style in `word/styles.xml`. When that style has none, it comes from the parent style (`w:basedOn`), to a depth of 10. The built-in style "Heading 1" has the outline level 0 in each language of Word. The text before the first such paragraph is section 1. When section 1 has no text, the first heading is in section 1. Thus a file with no headings is one section, and a file that starts with a heading does not start with an empty section.
 
 ### Other parts of a DOCX file
 
@@ -121,7 +122,7 @@ The text of a slide: the text of each `a:t`, a newline for each `a:br`, and a ne
 
 ### XLSX
 
-Before `calamine` opens the file, `strata-extract` checks the archive limit (see "The archive limit"). Then `calamine` reads each worksheet in the order of the workbook. A chart sheet gets no number.
+Before `calamine` opens the file, `strata-extract` checks the archive limit (see "The archive limit"). Then `calamine` streams the cells of each worksheet in the order of the workbook. A chart sheet gets no number. The reader builds the lines from the cells. Thus a worksheet with few cells far apart does not become a grid of empty cells in memory.
 
 The text of a worksheet: one line for each row with a value, and a tab between the cells of a row. Empty cells at the end of a row give nothing. A cell holds the value that `calamine` gives: the cached value of a formula, the text of a string, and the number of a date. A hidden worksheet is a worksheet too. A worksheet with no value gets no block.
 
@@ -136,15 +137,17 @@ The separator is the comma only. A CSV file with semicolons, which is common in 
 The limit is 500 MB of expanded bytes for each archive (0007). `strata-extract` checks it two times:
 
 1. Before it decompresses any entry of a DOCX, PPTX or XLSX archive, it adds the uncompressed sizes in the central directory. Above 500 MB, the result is `ArchiveTooLarge`. A sum that overflows is above the limit.
-2. For DOCX and PPTX, it reads each part through one counter for the archive. When the count passes 500 MB, it stops and gives `ArchiveTooLarge`. Thus an archive whose directory gives false sizes stops before the memory limit.
+2. For DOCX and PPTX, it reads each part through one counter for the archive. When the count passes 500 MB, it stops and gives `ArchiveTooLarge`.
 
 The readers stream each part. `quick-xml` reads from the reader of the entry, and `strata-extract` does not read a whole part into memory. Thus check 2 stops a zip bomb before the memory limit.
 
-`calamine` reads the XLSX archive itself, so check 2 does not apply to XLSX. An XLSX archive with false sizes reaches the memory limit and gets `ExtractionMemory` (0007).
+`calamine` reads the XLSX archive itself, so check 2 does not apply to XLSX.
+
+`zip` stops each entry with an error when it expands beyond its declared size, for DOCX, PPTX and XLSX (`calamine` uses the same reader). Thus an archive whose directory gives false sizes stops at its declared sizes, long before 500 MB and the memory limit, and gets `MalformedFile`. Check 2 stays as a second guard, in case a later version of `zip` drops its check.
 
 ### Malformed files
 
-XML that `quick-xml` cannot parse, a missing part, a relationship that points to no part, and an error of `zip` or `calamine` give `MalformedFile`. A CSV file cannot be malformed after step 4 of "Detection", because `csv` accepts each UTF-8 text.
+A part that is encrypted in the ZIP itself gives `EncryptedFile`. XML that `quick-xml` cannot parse, a missing part, a relationship that points to no part, and an error of `zip` or `calamine` give `MalformedFile`. A CSV file cannot be malformed after step 4 of "Detection", because `csv` accepts each UTF-8 text.
 
 ### Output
 
@@ -169,6 +172,8 @@ The worker check of 0007 accepts only the kind of the format, an `index` from 1 
 ### The worker
 
 The worker never opens an archive. Its label of the format for metrics and traces comes from the first bytes only: `pdf`, `zip`, `cfb` or `other`. When the extraction succeeds, the label is the `format` of the output.
+
+The worker checks `pdf_parser` against `STRATA_PDF_PARSERS` only for a PDF, after it reads the bytes. A file that is not PDF ignores the value (0161). Thus a DOCX file with a value that the worker does not enable gets its text. The sandbox mounts the parser of the value, with its process limit and its variable, only when the bytes start with `%PDF-`. A file that is not PDF gets no parser mount, `pids.max` 2 and an empty environment.
 
 ### Licences
 
@@ -202,7 +207,7 @@ Rollout: the migration first, then the worker. The API does not change. A rollba
 
 ### Security and tenant isolation
 
-Each reader parses untrusted input in the sandbox of 0007, with its limits. The readers are safe Rust. `zip` has only the feature `deflate`, with the backend `zlib-rs` in Rust, so no C codec (bzip2, zstd, lzma) is in the sandbox. The archive limit stops a zip bomb before the memory limit, except an XLSX archive with false sizes.
+Each reader parses untrusted input in the sandbox of 0007, with its limits. The readers are safe Rust. `zip` has only the feature `deflate`, with the backend `zlib-rs` in Rust, so no C codec (bzip2, zstd, lzma) is in the sandbox. The archive limit stops a zip bomb before the memory limit. `zip` stops an archive with false sizes at its declared sizes.
 
 The hint comes from the client, and it is not trusted. It selects a reader only for bytes that are text, and both readers for text are safe Rust. The worker does not open an archive, so a hostile archive reaches only the sandbox.
 
@@ -224,17 +229,17 @@ L0 covers the detection of each format, the text of each reader, the sections of
 
 | ID | Level | Given, when, then | Decided by | Automated test |
 |---|---|---|---|---|
-| TC-102-01 | L1 | Given a DOCX file with text before its first heading and two headings of level 1. When the worker extracts it. Then the text parts have the locations `section` 1, 2 and 3, each with its text. | sravioli, 2026-12-01 | pending |
-| TC-102-02 | L1 | Given a PPTX file of three slides, where slide 2 has no text. When the worker extracts it. Then the text parts have the locations `slide` 1 and 3. | sravioli, 2026-12-01 | pending |
-| TC-102-03 | L1 | Given an XLSX file of two worksheets with known values. When the worker extracts it. Then the text parts have the locations `sheet` 1 and 2, each with the values of its worksheet. | sravioli, 2026-12-01 | pending |
-| TC-102-04 | L1 | Given a CSV file with a field in quotes that holds a comma and a newline. When the worker extracts it with the content type `text/csv`. Then the text part has the location `section` 1 and the text of the field with no quotes. | sravioli, 2026-12-01 | pending |
-| TC-102-05 | L1 | Given UTF-8 text with the name `data.csv` and the content type `application/octet-stream`. When the worker extracts it. Then it is CSV. The same text with the name `data.txt` and the content type `text/plain` gives `UnsupportedFormat`. | sravioli, 2026-12-01 | pending |
-| TC-102-06 | L1 | Given the bytes of an XLSX file with the name `report.csv` and the content type `text/csv`. When the worker extracts it. Then `calamine` reads it as XLSX. | sravioli, 2026-12-01 | pending |
-| TC-102-07 | L1 | Given an Office file with a password (a CFB container with the stream `EncryptedPackage`). When the worker extracts it. Then the revision is `Failed` with `EncryptedFile`, and the job is `Done`. | sravioli, 2026-12-01 | pending |
-| TC-102-08 | L1 | Given a DOCX file whose central directory gives small sizes, and whose `word/document.xml` expands above 500 MB. When the worker extracts it. Then the revision is `Failed` with `ArchiveTooLarge`, not `ExtractionMemory`. | sravioli, 2026-12-01 | pending |
-| TC-102-09 | L1 | Given a ZIP archive with no Office main part, and a CFB container with no `EncryptedPackage`. When the worker extracts each one. Then each revision is `Failed` with `UnsupportedFormat`. | sravioli, 2026-12-01 | pending |
-| TC-102-11 | L1 | Given a DOCX file with a header, and a footnote and a comment in section 2, and a PPTX file with notes on slide 1. When the worker extracts each one. Then the header is in `section` 1, the footnote and the comment are in `section` 2, and the notes are in `slide` 1. | sravioli, 2026-12-01 | pending |
-| TC-102-10 | L2 | Given a DOCX, a PPTX, an XLSX and a CSV file, each with one known word. When the worker is done and the client searches for each word. Then the search finds each file, with the location of the word. | sravioli, 2026-12-01 | pending |
+| TC-102-01 | L1 | Given a DOCX file with text before its first heading and two headings of level 1. When the worker extracts it. Then the text parts have the locations `section` 1, 2 and 3, each with its text. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_01_sections_at_headings_of_level_1` |
+| TC-102-02 | L1 | Given a PPTX file of three slides, where slide 2 has no text. When the worker extracts it. Then the text parts have the locations `slide` 1 and 3. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_02_a_slide_with_no_text` |
+| TC-102-03 | L1 | Given an XLSX file of two worksheets with known values. When the worker extracts it. Then the text parts have the locations `sheet` 1 and 2, each with the values of its worksheet. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_03_two_worksheets` |
+| TC-102-04 | L1 | Given a CSV file with a field in quotes that holds a comma and a newline. When the worker extracts it with the content type `text/csv`. Then the text part has the location `section` 1 and the text of the field with no quotes. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_04_a_field_in_quotes` |
+| TC-102-05 | L1 | Given UTF-8 text with the name `data.csv` and the content type `application/octet-stream`. When the worker extracts it. Then it is CSV. The same text with the name `data.txt` and the content type `text/plain` gives `UnsupportedFormat`. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_05_the_name_or_the_content_type_gives_the_hint` |
+| TC-102-06 | L1 | Given the bytes of an XLSX file with the name `report.csv` and the content type `text/csv`. When the worker extracts it. Then `calamine` reads it as XLSX. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_06_an_xlsx_file_with_a_csv_name` |
+| TC-102-07 | L1 | Given an Office file with a password (a CFB container with the stream `EncryptedPackage`). When the worker extracts it. Then the revision is `Failed` with `EncryptedFile`, and the job is `Done`. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_07_an_office_file_with_a_password` |
+| TC-102-08 | L1 | Given a DOCX file whose central directory gives small sizes, and whose `word/document.xml` expands above 500 MB. When the worker extracts it. Then the revision is `Failed` with `MalformedFile`, not `ExtractionMemory`. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_08_false_sizes_in_the_central_directory` |
+| TC-102-09 | L1 | Given a ZIP archive with no Office main part, and a CFB container with no `EncryptedPackage`. When the worker extracts each one. Then each revision is `Failed` with `UnsupportedFormat`. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_09_an_archive_and_a_container_that_are_not_office_files` |
+| TC-102-11 | L1 | Given a DOCX file with a header, and a footnote and a comment in section 2, and a PPTX file with notes on slide 1. When the worker extracts each one. Then the header is in `section` 1, the footnote and the comment are in `section` 2, and the notes are in `slide` 1. | sravioli, 2026-12-01 | `crates/strata-tests/tests/upload.rs::tc_102_11_headers_notes_and_comments` |
+| TC-102-10 | L2 | Given a DOCX, a PPTX, an XLSX and a CSV file, each with one known word. When the worker is done and the client searches for each word. Then the search finds each file, with the location of the word. | sravioli, 2026-12-01 | `crates/strata-tests/tests/l2.rs::tc_102_10_a_search_in_each_format` |
 
 These test cases move from pending to automated in this change:
 
@@ -249,3 +254,4 @@ None.
 ## Changelog
 
 - 2026-12-01: Created (#102, [diff](https://github.com/sravioli/strata/pull/171/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).
+- 2026-12-01: Let `zip` give `MalformedFile` to an archive with false sizes, and checked `pdf_parser` only for a PDF. Skipped `mc:Fallback`, kept a heading in a table in its section, and streamed the cells of XLSX. Gave `EncryptedFile` to a part encrypted in the ZIP, and filled the automated tests (#102, [diff](https://github.com/sravioli/strata/pull/172/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).

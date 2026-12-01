@@ -293,18 +293,20 @@ pub enum End {
     LeaseLost,
 }
 
-const READ_REVISION: &str = "select state, retry_mark, error_class, no_text, etag, pdf_parser \
+const READ_REVISION: &str = "select state, retry_mark, error_class, no_text, etag, pdf_parser, \
+     content_type, file_name \
      from revisions \
      where tenant_id = $1 and document_id = $2 and revision = $3";
 
 /// The revision of a claimed job, for `may_extract` at the claim, the `ETag` that its finish
-/// checked (null for a finish before V6), and its `pdf_parser` (0161). `None` when the tenant of the
+/// checked (null for a finish before V6), its `pdf_parser` (0161), and the CSV hint of its
+/// `content_type` and `file_name` (design 0102). `None` when the tenant of the
 /// job has no such revision (TC-3-17). No lock: `end_job` locks the document first and then the
 /// revision, and a lock here before the document could deadlock with it.
 pub async fn read_revision(
     tx: &mut TenantTx,
     claimed: &Claimed,
-) -> Result<Option<(Revision, Option<String>, PdfParser)>, Error> {
+) -> Result<Option<(Revision, Option<String>, PdfParser, bool)>, Error> {
     let tenant = tx.tenant_id;
     let c = tx.tx.conn();
     let st = c.prepare_cached(READ_REVISION).await?;
@@ -316,7 +318,8 @@ pub async fn read_revision(
             let parser: &str = row.get(5);
             let parser = PdfParser::parse(parser)
                 .unwrap_or_else(|| unreachable!("a value that the check refuses: {parser}"));
-            (super::upload::revision_of(&row), row.get(4), parser)
+            let csv = strata_extract::csv_hint(row.get(6), row.get(7));
+            (super::upload::revision_of(&row), row.get(4), parser, csv)
         }))
 }
 
@@ -337,8 +340,9 @@ const END_JOB: &str = "with j as (update jobs set state = $3, attempts = $4, \
      where job_id = $1 and lease_token = $2 returning job_id), \
      parts as (insert into text_parts \
      (tenant_id, document_id, revision, part, location_kind, location_number, part_text) \
-     select $8, $9, $10, p.n::integer, 'page', p.location, p.part_text \
-     from unnest($12::integer[], $13::text[]) with ordinality as p (location, part_text, n) \
+     select $8, $9, $10, p.n::integer, p.kind, p.location, p.part_text \
+     from unnest($12::integer[], $13::text[], $22::text[]) \
+     with ordinality as p (location, part_text, kind, n) \
      where $11 and exists (select from j)), \
      ready as (update documents set ready_revision = $10 \
      where tenant_id = $8 and document_id = $9 and $11 and exists (select from j)), \
@@ -410,7 +414,8 @@ pub async fn end_job(tx: TenantTx, claimed: &Claimed, result: Finish) -> Result<
     };
     let mut event = JobEvent::Succeed;
     let (mut ready, mut changed) = (false, false);
-    let (mut locations, mut texts): (Vec<i32>, Vec<&str>) = (Vec::new(), Vec::new());
+    let (mut locations, mut texts, mut kinds): (Vec<i32>, Vec<&str>, Vec<&str>) =
+        (Vec::new(), Vec::new(), Vec::new());
     let mut new = locked;
     if let (Some(old), Finish::Extraction(e, parts)) = (locked, &result) {
         let next = revision_step(old, *e);
@@ -424,6 +429,7 @@ pub async fn end_job(tx: TenantTx, claimed: &Claimed, result: Finish) -> Result<
                 .map(|p| i32::try_from(p.location).unwrap_or(i32::MAX))
                 .collect();
             texts = parts.iter().map(|p| p.text.as_str()).collect();
+            kinds = parts.iter().map(|p| p.kind).collect();
         }
         changed = next != old;
         new = Some(next);
@@ -470,6 +476,8 @@ pub async fn end_job(tx: TenantTx, claimed: &Claimed, result: Finish) -> Result<
         &superseded,
         &j.lease_until,
         &older,
+        // The location kind of each text part, $22.
+        &kinds,
     ];
     let rows = tx.query_and_end(END_JOB, "end_job", p, true).await?;
     let ended: i64 = rows.first().map_or(0, |r| r.get(0));

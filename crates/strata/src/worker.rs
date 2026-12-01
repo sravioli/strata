@@ -18,6 +18,7 @@ use crate::sandbox::Sandbox;
 use crate::storage::{self, Object, Storage};
 use crate::telemetry::Metrics;
 use crate::upload::MAX_FILE_BYTES;
+use strata_extract::Magic;
 
 /// The values of 0049 in one value, so that a test can set them lower.
 #[derive(Clone, Copy, Debug)]
@@ -178,22 +179,11 @@ impl Worker {
         // At the claim: no extraction for a revision that the tenant does not have, or that
         // `may_extract` refuses (0047). The job ends in the transaction of the claim.
         let revision = job::read_revision(&mut tx, &claimed).await?;
-        let Some((_, etag, parser)) = revision.filter(|(r, ..)| may_extract(*r)) else {
+        let Some((_, etag, parser, csv)) = revision.filter(|(r, ..)| may_extract(*r)) else {
             return job::end_job(tx, &claimed, Finish::NoExtraction)
                 .await
                 .map(Some);
         };
-        // A value that this worker does not enable starts no parser, and does not retry (0161).
-        if !self.pdf_parsers.contains(&parser) {
-            tracing::warn!(
-                pdf_parser = parser.as_str(),
-                "a parser that the worker does not enable"
-            );
-            let failed = Event::ExtractFailed(FailureClass::ParserNotEnabled);
-            return job::end_job(tx, &claimed, Finish::Extraction(failed, Vec::new()))
-                .await
-                .map(Some);
-        }
         tx.commit().await?;
 
         // A `Running` job always has a token. The nil token renews nothing, so the run stops.
@@ -210,10 +200,26 @@ impl Worker {
         // the corpus: the revision fails, and the object goes after the end of the job (0006).
         let mut remove = true;
         let finish = match read {
+            // A PDF with a value that this worker does not enable starts no parser, and does not
+            // retry (0161). The check needs the bytes: a file that is not PDF ignores the value
+            // (design 0102).
+            Ok(Object::Bytes(bytes))
+                if bytes.len() as u64 <= max
+                    && Magic::of(&bytes) == Magic::Pdf
+                    && !self.pdf_parsers.contains(&parser) =>
+            {
+                remove = false;
+                tracing::warn!(
+                    pdf_parser = parser.as_str(),
+                    "a parser that the worker does not enable"
+                );
+                let failed = Event::ExtractFailed(FailureClass::ParserNotEnabled);
+                Finish::Extraction(failed, Vec::new())
+            }
             Ok(Object::Bytes(bytes)) if bytes.len() as u64 <= max => {
                 remove = false;
-                match self.extract(&bytes, parser, lost.as_mut()).await {
-                    Outcome::Text(parts) => {
+                match self.extract(&bytes, parser, csv, lost.as_mut()).await {
+                    Outcome::Text(_, parts) => {
                         Finish::Extraction(Event::Extracted(parts.is_empty()), parts)
                     }
                     Outcome::Failed(class) => {
@@ -262,15 +268,14 @@ impl Worker {
         &self,
         bytes: &[u8],
         parser: PdfParser,
+        csv: bool,
         cancel: impl std::future::Future<Output = ()>,
     ) -> Outcome {
-        let format = match strata_extract::detect(bytes) {
-            strata_extract::Format::Pdf => "pdf",
-            strata_extract::Format::Unsupported => "unsupported",
-        };
+        // The worker opens no archive: the label comes from the first bytes, and from the
+        // output when the extraction succeeds (design 0102).
         let span = tracing::info_span!(
             "extraction",
-            strata.format = format,
+            strata.format = Empty,
             strata.pdf_parser = parser.as_str(),
             strata.duration_s = Empty,
             strata.exit_class = Empty,
@@ -279,18 +284,23 @@ impl Worker {
         let start = std::time::Instant::now();
         let run = self
             .sandbox
-            .run(bytes, parser, cancel)
+            .run(bytes, parser, csv, cancel)
             .instrument(span.clone())
             .await;
         let secs = start.elapsed().as_secs_f64();
         let exit = class(&run.stop);
+        let out = outcome(run);
+        let format = match &out {
+            Outcome::Text(format, parts) => {
+                span.record("strata.parts", parts.len());
+                format
+            }
+            _ => Magic::of(bytes).as_str(),
+        };
+        span.record("strata.format", format);
         span.record("strata.duration_s", secs);
         span.record("strata.exit_class", exit);
         self.metrics.extraction(format, parser.as_str(), exit, secs);
-        let out = outcome(run);
-        if let Outcome::Text(parts) = &out {
-            span.record("strata.parts", parts.len());
-        }
         out
     }
 }

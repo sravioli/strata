@@ -33,7 +33,7 @@ pub const ROBUST_PROCESSES: u32 = 16;
 pub const ROBUST_ENV: &str = "LD_LIBRARY_PATH=/jre/lib:/jre/lib/server";
 
 // The paths in the sandbox are values of `strata-extract`, which runs the parsers.
-use strata_extract::{MUTOOL, PdfParser};
+use strata_extract::{MUTOOL, Magic, PdfParser};
 
 /// The calls that fail with `EPERM` (owner, 2026-11-22). The list allows each other call: #103
 /// owns the allowlist of 0007. seccomp does not see the operations of an io_uring ring, so the
@@ -168,18 +168,24 @@ impl Sandbox {
         self.limits
     }
 
-    /// The arguments of nsjail for one run of `parser` in `cgroup`, the cgroup of the run. `input`
-    /// is the file of a run of `accurate`. `None` when the parser has no folder.
+    /// The arguments of nsjail for one run of `parser` in `cgroup`, the cgroup of the run. `pdf`
+    /// is true when the first bytes are a PDF: only then does the run get the parser of `parser`
+    /// (design 0102). `csv` is the CSV hint. `input` is the file of a run of `accurate`. `None`
+    /// when the parser of a PDF has no folder.
     fn args(
         &self,
         cgroup: &Path,
         parser: PdfParser,
+        pdf: bool,
+        csv: bool,
         input: Option<&Path>,
     ) -> Option<Vec<OsString>> {
         let l = &self.limits;
-        let processes = match parser {
-            PdfParser::Robust => ROBUST_PROCESSES,
-            _ => l.processes,
+        let robust = pdf && parser == PdfParser::Robust;
+        let processes = if robust {
+            ROBUST_PROCESSES
+        } else {
+            l.processes
         };
         let mib = |b: u64| (b / (1024 * 1024)).max(1).to_string();
         let mut a: Vec<OsString> = Vec::new();
@@ -238,6 +244,7 @@ impl Sandbox {
             m
         };
         let mounts = match parser {
+            _ if !pdf => vec![],
             PdfParser::Accurate => vec![MUTOOL.into(), mount(input?, "/in.pdf")],
             PdfParser::Fast => vec![mount(self.pdfium.as_deref()?, "/pdfium")],
             PdfParser::Robust => vec![
@@ -249,7 +256,7 @@ impl Sandbox {
             a.push("--bindmount_ro".into());
             a.push(m);
         }
-        if parser == PdfParser::Robust {
+        if robust {
             a.push("-E".into());
             a.push(ROBUST_ENV.into());
         }
@@ -260,18 +267,24 @@ impl Sandbox {
             "/strata-extract".into(),
             parser.as_str().into(),
         ]);
+        if csv {
+            a.push("csv".into());
+        }
         Some(a)
     }
 
-    /// Runs `strata-extract` for `parser` with `input` on its standard input. The run stops at
-    /// the limits, or when `cancel` ends. A run of `accurate` gets the same bytes in a new file of
-    /// `STRATA_INPUT_DIR`, which goes after the run for each result.
+    /// Runs `strata-extract` for `parser` with `input` on its standard input, and the CSV hint
+    /// when `csv` is true. The run stops at the limits, or when `cancel` ends. A run of a PDF with
+    /// `accurate` gets the same bytes in a new file of `STRATA_INPUT_DIR`, which goes after the
+    /// run for each result.
     pub async fn run(
         &self,
         input: &[u8],
         parser: PdfParser,
+        csv: bool,
         cancel: impl Future<Output = ()>,
     ) -> Run {
+        let pdf = Magic::of(input) == Magic::Pdf;
         static N: AtomicU64 = AtomicU64::new(0);
         let name = format!(
             "run-{}-{}",
@@ -286,17 +299,20 @@ impl Sandbox {
             }
         };
         let file = match (parser, &self.input_dir) {
-            (PdfParser::Accurate, Some(dir)) => match InputFile::write(dir.join(&name), input) {
-                Ok(f) => Some(f),
-                Err(e) => return failure("the input file of a run", &e),
-            },
+            (PdfParser::Accurate, Some(dir)) if pdf => {
+                match InputFile::write(dir.join(&name), input) {
+                    Ok(f) => Some(f),
+                    Err(e) => return failure("the input file of a run", &e),
+                }
+            }
             _ => None,
         };
         let cgroup = self.cgroup.join(&name);
         if let Err(e) = std::fs::create_dir(&cgroup) {
             return failure("the cgroup of a run", &e);
         }
-        let result = match self.args(&cgroup, parser, file.as_ref().map(|f| f.0.as_path())) {
+        let input_file = file.as_ref().map(|f| f.0.as_path());
+        let result = match self.args(&cgroup, parser, pdf, csv, input_file) {
             Some(args) => self.run_in(&cgroup, args, input, cancel).await,
             None => failure("a parser with no folder", &parser.as_str()),
         };
@@ -612,12 +628,22 @@ mod tests {
     }
 
     fn args(s: &Sandbox, parser: PdfParser) -> String {
-        s.args(Path::new("/c/run"), parser, Some(Path::new("/i/run-1")))
-            .unwrap()
-            .iter()
-            .map(|s| s.to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join(" ")
+        args_of(s, parser, true, false)
+    }
+
+    fn args_of(s: &Sandbox, parser: PdfParser, pdf: bool, csv: bool) -> String {
+        s.args(
+            Path::new("/c/run"),
+            parser,
+            pdf,
+            csv,
+            Some(Path::new("/i/run-1")),
+        )
+        .unwrap()
+        .iter()
+        .map(|s| s.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
     }
 
     /// The mounts, the process limit and the environment of each parser (task 6.3).
@@ -671,12 +697,47 @@ mod tests {
             ..test_sandbox()
         };
         assert!(
-            none.args(Path::new("/c/run"), PdfParser::Fast, None)
+            none.args(Path::new("/c/run"), PdfParser::Fast, true, false, None)
                 .is_none()
         );
         assert!(
-            none.args(Path::new("/c/run"), PdfParser::Accurate, None)
+            none.args(Path::new("/c/run"), PdfParser::Accurate, true, false, None)
                 .is_none()
+        );
+    }
+
+    /// A file that is not PDF gets no parser, and the CSV hint is the last argument (design 0102).
+    #[test]
+    fn no_pdf_parser_for_a_file_that_is_not_pdf() {
+        let s = test_sandbox();
+        for parser in PdfParser::ALL {
+            let a = args_of(&s, parser, false, false);
+            assert!(a.contains("--cgroup_pids_max 2"), "{a}");
+            assert!(!a.contains(" -E "), "{a}");
+            for m in ["mutool", "/in.pdf", "/pdfium", "/jre", "/pdfbox"] {
+                assert!(!a.contains(m), "{m}: {a}");
+            }
+            assert!(
+                a.ends_with(&format!("-- /strata-extract {}", parser.as_str())),
+                "{a}"
+            );
+        }
+        let none = Sandbox {
+            pdfium: None,
+            jre: None,
+            pdfbox: None,
+            ..test_sandbox()
+        };
+        assert!(
+            none.args(Path::new("/c/run"), PdfParser::Robust, false, true, None)
+                .is_some()
+        );
+        assert!(
+            args_of(&s, PdfParser::Accurate, true, true)
+                .ends_with("-- /strata-extract accurate csv")
+        );
+        assert!(
+            args_of(&s, PdfParser::Robust, false, true).ends_with("-- /strata-extract robust csv")
         );
     }
 
@@ -684,7 +745,7 @@ mod tests {
     fn the_arguments_hold_the_limits_and_no_root_of_the_worker() {
         let s = test_sandbox();
         let a: Vec<String> = s
-            .args(Path::new("/c/run"), PdfParser::Fast, None)
+            .args(Path::new("/c/run"), PdfParser::Fast, true, false, None)
             .unwrap()
             .iter()
             .map(|s| s.to_string_lossy().into_owned())

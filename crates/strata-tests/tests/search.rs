@@ -28,6 +28,7 @@ async fn s() -> S {
 
 fn page(n: u32, text: &str) -> Part {
     Part {
+        kind: "page",
         location: n,
         text: text.into(),
     }
@@ -301,9 +302,9 @@ async fn tc_145_02_one_hit_for_a_page_of_four_parts() {
     let s = s().await;
     let filler = "word ".repeat(70 * 1024 / 5);
     let page_text = format!("{filler}obsidian {filler}{filler}obsidian");
-    let output = json!({"format": "pdf", "pages": 1,
+    let output = json!({"format": "pdf", "count": 1,
         "blocks": [{"kind": "page", "index": 1, "text": page_text}]});
-    let parts = strata::extraction::check(output.to_string().as_bytes()).unwrap();
+    let (_, parts) = strata::extraction::check(output.to_string().as_bytes()).unwrap();
     assert_eq!(parts.len(), 4);
     let has: Vec<bool> = parts.iter().map(|p| p.text.contains("obsidian")).collect();
     assert_eq!(has, [false, true, false, true]);
@@ -441,9 +442,9 @@ async fn tc_49_02_revision_2_becomes_ready() {
 async fn tc_49_06_a_page_of_200_kb() {
     let s = s().await;
     let page_text = "word ".repeat(200 * 1024 / 5 - 2) + "obsidian";
-    let output = json!({"format": "pdf", "pages": 1,
+    let output = json!({"format": "pdf", "count": 1,
         "blocks": [{"kind": "page", "index": 1, "text": page_text}]});
-    let parts = strata::extraction::check(output.to_string().as_bytes()).unwrap();
+    let (_, parts) = strata::extraction::check(output.to_string().as_bytes()).unwrap();
     assert_eq!(parts.len(), 4);
     assert!(parts[3].text.contains("obsidian") && !parts[2].text.contains("obsidian"));
     let (doc, _) = s.ready(s.w.a.id, None, parts).await;
