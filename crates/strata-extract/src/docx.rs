@@ -27,7 +27,7 @@ struct Para {
 
 /// What `Runs::event` finished.
 enum Done {
-    /// A paragraph, and true when it is in no other paragraph.
+    /// A paragraph, and true when it is in no other paragraph and in no table cell.
     Para(Para, bool),
     CellEnd,
     RowEnd,
@@ -59,7 +59,9 @@ impl Runs {
             Ev::Close("p") => {
                 let mut para = self.paras.pop()?;
                 para.text.push('\n');
-                return Some(Done::Para(para, self.paras.is_empty()));
+                // A paragraph in no other paragraph and in no table cell can start a section.
+                let top = self.paras.is_empty() && self.in_cell == 0;
+                return Some(Done::Para(para, top));
             }
             _ => {}
         }
@@ -330,6 +332,16 @@ mod tests {
             p("y")
         );
         assert_eq!(sections(&fixtures::docx(&body)), ["x\na\tb\t\nc\td\t\ny\n"]);
+    }
+
+    #[test]
+    fn a_heading_in_a_table_starts_no_section() {
+        let body = format!(
+            "{}<w:tbl><w:tr><w:tc>{}</w:tc></w:tr></w:tbl>",
+            p("a"),
+            h1("Totals")
+        );
+        assert_eq!(sections(&fixtures::docx(&body)), ["a\nTotals\t\n"]);
     }
 
     #[test]

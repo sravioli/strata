@@ -69,13 +69,31 @@ fn reference(name: &str) -> Option<Cow<'static, str>> {
     }))
 }
 
-/// Streams the XML of `r` to `f`. XML that is not well-formed is a malformed file.
+/// Streams the XML of `r` to `f`. XML that is not well-formed is a malformed file. The content of
+/// `mc:Fallback` (Markup Compatibility) is a second copy of its `mc:Choice`, for example a text
+/// box of Word as VML, so `f` does not get it.
 pub fn walk(r: impl Read, mut f: impl FnMut(Ev<'_>) -> Result<(), Exit>) -> Result<(), Exit> {
     let mut reader = Reader::from_reader(BufReader::new(r));
     reader.config_mut().expand_empty_elements = true;
     let mut buf = Vec::new();
+    let mut fallback = 0usize;
     loop {
-        match reader.read_event_into(&mut buf).map_err(|e| xml_exit(&e))? {
+        let event = reader.read_event_into(&mut buf).map_err(|e| xml_exit(&e))?;
+        match &event {
+            Event::Start(e) if e.local_name().as_ref() == "Fallback" => fallback += 1,
+            Event::End(e) if e.local_name().as_ref() == "Fallback" => {
+                fallback = fallback.saturating_sub(1);
+                buf.clear();
+                continue;
+            }
+            Event::Eof => return Ok(()),
+            _ => {}
+        }
+        if fallback > 0 {
+            buf.clear();
+            continue;
+        }
+        match event {
             Event::Start(e) => f(Ev::Open(e.local_name().as_ref(), &e))?,
             Event::End(e) => f(Ev::Close(e.local_name().as_ref()))?,
             Event::Text(t) => f(Ev::Text(&t.xml10_content()))?,
@@ -84,7 +102,6 @@ pub fn walk(r: impl Read, mut f: impl FnMut(Ev<'_>) -> Result<(), Exit>) -> Resu
                 let text = reference(&r.into_inner()).ok_or(Exit::MalformedFile)?;
                 f(Ev::Text(&text))?;
             }
-            Event::Eof => return Ok(()),
             _ => {}
         }
         buf.clear();
@@ -113,6 +130,15 @@ mod tests {
         assert_eq!(
             texts("<w:p><w:t>a &amp; b &#x41;&#66;</w:t><w:br/></w:p>").unwrap(),
             "<p><t>a & b AB</t><br></br></p>"
+        );
+    }
+
+    #[test]
+    fn the_content_of_a_fallback_is_skipped() {
+        let xml = "<p><mc:AlternateContent><mc:Choice><t>box</t></mc:Choice><mc:Fallback><t>box</t><mc:Fallback><t>x</t></mc:Fallback></mc:Fallback></mc:AlternateContent><t>after</t></p>";
+        assert_eq!(
+            texts(xml).unwrap(),
+            "<p><AlternateContent><Choice><t>box</t></Choice></AlternateContent><t>after</t></p>"
         );
     }
 

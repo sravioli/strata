@@ -18,6 +18,25 @@ pub fn zip(entries: &[(&str, &str)]) -> Vec<u8> {
     w.finish().unwrap().into_inner()
 }
 
+/// A ZIP archive with `entries`, each with the flag of an encrypted entry (bit 0 of the general
+/// purpose flags) in its local header and in the central directory.
+pub fn zip_with_password(entries: &[(&str, &str)]) -> Vec<u8> {
+    let mut out = zip(entries);
+    let mut i = 0;
+    while i + 4 <= out.len() {
+        let at = match &out[i..i + 4] {
+            b"PK\x01\x02" => Some(i + 8),
+            b"PK\x03\x04" => Some(i + 6),
+            _ => None,
+        };
+        if let Some(at) = at {
+            out[at] |= 1;
+        }
+        i += 1;
+    }
+    out
+}
+
 /// The archive `bytes` with the uncompressed size of the entry `name` set to `size`, in the
 /// central directory and in its local header. `None` sets each entry. The test archives hold no
 /// such signature in their data.
@@ -272,6 +291,15 @@ fn workbook(sheets: &[(String, &str)]) -> Vec<u8> {
 /// An XLSX file with one worksheet for each item, each a list of rows.
 pub fn xlsx(sheets: &[&[&[&str]]]) -> Vec<u8> {
     let sheets: Vec<(String, &str)> = sheets.iter().map(|s| (sheet(s), "visible")).collect();
+    workbook(&sheets)
+}
+
+/// An XLSX file with one visible worksheet for each item of XML.
+pub fn xlsx_raw(sheets: &[&str]) -> Vec<u8> {
+    let sheets: Vec<(String, &str)> = sheets
+        .iter()
+        .map(|s| ((*s).to_string(), "visible"))
+        .collect();
     workbook(&sheets)
 }
 

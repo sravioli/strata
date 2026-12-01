@@ -8,7 +8,8 @@ use calamine::{Data, Reader, SheetType, Xlsx, open_workbook_from_rs};
 use crate::{Exit, Texts};
 
 /// The text of each worksheet: one line for each row with a value, and a tab between cells.
-/// Empty cells at the end of a row give nothing. A chart sheet gets no number.
+/// The reader streams the cells, so a sparse worksheet does not become a dense grid in memory.
+/// A chart sheet gets no number.
 pub fn read(bytes: &[u8]) -> Result<Texts, Exit> {
     let mut book: Xlsx<_> =
         open_workbook_from_rs(Cursor::new(bytes)).map_err(|_| Exit::MalformedFile)?;
@@ -20,20 +21,35 @@ pub fn read(bytes: &[u8]) -> Result<Texts, Exit> {
         .collect();
     let mut texts = Texts::empty();
     for name in names {
-        let range = book
-            .worksheet_range(&name)
-            .map_err(|_| Exit::MalformedFile)?;
         texts.next();
-        for row in range.rows() {
-            let used = row
-                .iter()
-                .rposition(|c| !matches!(c, Data::Empty))
-                .map_or(0, |i| i + 1);
-            if used == 0 {
+        let mut cells = book
+            .worksheet_cells_reader(&name)
+            .map_err(|_| Exit::MalformedFile)?;
+        // The row of the line, and the column after its last cell.
+        let mut at: Option<(u32, u32)> = None;
+        while let Some(cell) = cells.next_cell().map_err(|_| Exit::MalformedFile)? {
+            let value = Data::from(cell.get_value().clone()).to_string();
+            if value.is_empty() {
                 continue;
             }
-            let line: Vec<String> = row[..used].iter().map(ToString::to_string).collect();
-            texts.push(&line.join("\t"))?;
+            let (row, col) = cell.get_position();
+            let gap = match at {
+                Some((r, next)) if r == row => col.saturating_sub(next) + 1,
+                Some(_) => {
+                    texts.push("\n")?;
+                    col
+                }
+                None => col,
+            };
+            // shortcut: a gap of empty cells gives one tab each, up to the 16384 columns of
+            // a row; the text limit bounds the total.
+            for _ in 0..gap {
+                texts.push("\t")?;
+            }
+            texts.push(&value)?;
+            at = Some((row, col + 1));
+        }
+        if at.is_some() {
             texts.push("\n")?;
         }
     }
@@ -61,6 +77,17 @@ mod tests {
             read(&bytes).unwrap().into_parts(),
             ["shown\n", "hidden\t42\n"]
         );
+    }
+
+    #[test]
+    fn a_sparse_worksheet_streams() {
+        let far = format!(
+            r#"<worksheet xmlns="{}"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>a</t></is></c></row><row r="1000000"><c r="CV1000000" t="inlineStr"><is><t>z</t></is></c></row></sheetData></worksheet>"#,
+            "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        );
+        let bytes = fixtures::xlsx_raw(&[&far]);
+        let want = format!("a\n{}z\n", "\t".repeat(99));
+        assert_eq!(read(&bytes).unwrap().into_parts(), [want]);
     }
 
     #[test]

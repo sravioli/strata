@@ -8,7 +8,7 @@ Reads the text of DOCX, PPTX, XLSX and CSV files in the sandbox, and gives each 
 
 ### Requirement: The sections of a DOCX file
 
-For a DOCX file, the extraction process SHALL write one block of kind `section` for each section with text. A paragraph with the outline level 0 SHALL start a new section. The outline level SHALL come from the paragraph, or else from its style or the parent styles of that style, to a depth of 10. The text before the first such paragraph SHALL be section 1. When section 1 has no text, the first such paragraph SHALL be in section 1.
+For a DOCX file, the extraction process SHALL write one block of kind `section` for each section with text. A paragraph with the outline level 0 that is in no table cell SHALL start a new section. The outline level SHALL come from the paragraph, or else from its style or the parent styles of that style, to a depth of 10. The text before the first such paragraph SHALL be section 1. When section 1 has no text, the first such paragraph SHALL be in section 1.
 
 #### Scenario: TC-102-01 Sections at headings of level 1
 
@@ -36,13 +36,19 @@ For a DOCX file, the extraction process SHALL write one block of kind `section` 
 
 ### Requirement: The text of the body of a DOCX file
 
-The text SHALL hold the text of each run, a tab for each tab, and a newline for each line break and at the end of each paragraph. A table cell SHALL end with a tab, so one row of a table is one line. The text SHALL hold the text of text boxes. It SHALL NOT hold the text that a tracked change removes, or field codes.
+The text SHALL hold the text of each run, a tab for each tab, and a newline for each line break and at the end of each paragraph. A table cell SHALL end with a tab, so one row of a table is one line. The text SHALL hold the text of text boxes. It SHALL NOT hold the text that a tracked change removes, field codes, or the content of `mc:Fallback`, which repeats its `mc:Choice`.
 
 #### Scenario: A table row is one line
 
 - **GIVEN** a DOCX file with a table of two rows and two cells in each row
 - **WHEN** the extraction process reads it
 - **THEN** the text has one line for each row, with a tab after each cell
+
+#### Scenario: A text box of Word
+
+- **GIVEN** a DOCX file with a text box in `mc:AlternateContent`, with the same text in `mc:Choice` and in `mc:Fallback`
+- **WHEN** the extraction process reads it
+- **THEN** the text holds the text of the box one time
 
 #### Scenario: No removed text and no field codes
 
@@ -89,6 +95,16 @@ For an XLSX file, the extraction process SHALL write one block of kind `sheet` f
 - **GIVEN** an XLSX file of two worksheets with known values
 - **WHEN** the worker extracts it
 - **THEN** the text parts have the locations `sheet` 1 and 2, each with the values of its worksheet
+
+### Requirement: The XLSX reader streams the cells
+
+The reader SHALL stream the cells, so a worksheet with few cells far apart SHALL NOT use memory for each empty cell.
+
+#### Scenario: A sparse worksheet
+
+- **GIVEN** an XLSX file with values only in `A1` and `CV1000000`
+- **WHEN** the extraction process reads it
+- **THEN** the text holds both values, and the process stays far below the memory limit
 
 ### Requirement: The text of a CSV file
 
@@ -147,7 +163,7 @@ Bytes SHALL be text when they are valid UTF-8 and hold no NUL. One UTF-8 byte or
 
 ### Requirement: An Office file with a password
 
-The extraction process SHALL give `EncryptedFile` to a CFB container with the stream `EncryptedPackage` at its root. It SHALL give `UnsupportedFormat` to each other CFB container. These classes SHALL NOT retry.
+The extraction process SHALL give `EncryptedFile` to a CFB container with the stream `EncryptedPackage` at its root, and to an Office archive whose part is encrypted in the ZIP. It SHALL give `UnsupportedFormat` to each other CFB container. These classes SHALL NOT retry.
 
 #### Scenario: TC-102-07 An Office file with a password
 

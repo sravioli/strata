@@ -101,8 +101,9 @@ The text:
 - A tab at the end of each table cell (`w:tc`). The end of the last paragraph of a cell gives no newline, so one row of a table is one line.
 - The text of text boxes, because a text box is inside `word/document.xml`.
 - No text that a tracked change removes (`w:delText`), and no field codes (`w:instrText`).
+- No content of `mc:Fallback`. Word writes a text box two times, in `mc:Choice` and in `mc:Fallback` of `mc:AlternateContent`, so the text comes one time. This rule applies to each Office part.
 
-Sections: a paragraph with the outline level 0 starts a new section. The outline level comes from `w:outlineLvl` in the properties of the paragraph. When the paragraph has none, it comes from its style in `word/styles.xml`. When that style has none, it comes from the parent style (`w:basedOn`), to a depth of 10. The built-in style "Heading 1" has the outline level 0 in each language of Word. The text before the first such paragraph is section 1. When section 1 has no text, the first heading is in section 1. Thus a file with no headings is one section, and a file that starts with a heading does not start with an empty section.
+Sections: a paragraph with the outline level 0 that is in no table cell starts a new section. The outline level comes from `w:outlineLvl` in the properties of the paragraph. When the paragraph has none, it comes from its style in `word/styles.xml`. When that style has none, it comes from the parent style (`w:basedOn`), to a depth of 10. The built-in style "Heading 1" has the outline level 0 in each language of Word. The text before the first such paragraph is section 1. When section 1 has no text, the first heading is in section 1. Thus a file with no headings is one section, and a file that starts with a heading does not start with an empty section.
 
 ### Other parts of a DOCX file
 
@@ -121,7 +122,7 @@ The text of a slide: the text of each `a:t`, a newline for each `a:br`, and a ne
 
 ### XLSX
 
-Before `calamine` opens the file, `strata-extract` checks the archive limit (see "The archive limit"). Then `calamine` reads each worksheet in the order of the workbook. A chart sheet gets no number.
+Before `calamine` opens the file, `strata-extract` checks the archive limit (see "The archive limit"). Then `calamine` streams the cells of each worksheet in the order of the workbook. A chart sheet gets no number. The reader builds the lines from the cells. Thus a worksheet with few cells far apart does not become a grid of empty cells in memory.
 
 The text of a worksheet: one line for each row with a value, and a tab between the cells of a row. Empty cells at the end of a row give nothing. A cell holds the value that `calamine` gives: the cached value of a formula, the text of a string, and the number of a date. A hidden worksheet is a worksheet too. A worksheet with no value gets no block.
 
@@ -146,7 +147,7 @@ The readers stream each part. `quick-xml` reads from the reader of the entry, an
 
 ### Malformed files
 
-XML that `quick-xml` cannot parse, a missing part, a relationship that points to no part, and an error of `zip` or `calamine` give `MalformedFile`. A CSV file cannot be malformed after step 4 of "Detection", because `csv` accepts each UTF-8 text.
+A part that is encrypted in the ZIP itself gives `EncryptedFile`. XML that `quick-xml` cannot parse, a missing part, a relationship that points to no part, and an error of `zip` or `calamine` give `MalformedFile`. A CSV file cannot be malformed after step 4 of "Detection", because `csv` accepts each UTF-8 text.
 
 ### Output
 
@@ -253,4 +254,4 @@ None.
 ## Changelog
 
 - 2026-12-01: Created (#102, [diff](https://github.com/sravioli/strata/pull/171/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).
-- 2026-12-01: Let `zip` give `MalformedFile` to an archive with false sizes, checked `pdf_parser` only for a PDF, and filled the automated tests (#102, [diff](https://github.com/sravioli/strata/pull/PRNUM/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).
+- 2026-12-01: Let `zip` give `MalformedFile` to an archive with false sizes, and checked `pdf_parser` only for a PDF. Skipped `mc:Fallback`, kept a heading in a table in its section, and streamed the cells of XLSX. Gave `EncryptedFile` to a part encrypted in the ZIP, and filled the automated tests (#102, [diff](https://github.com/sravioli/strata/pull/PRNUM/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).

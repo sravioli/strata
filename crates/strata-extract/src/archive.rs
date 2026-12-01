@@ -121,6 +121,10 @@ impl<'a> Archive<'a> {
         let file = match self.zip.by_name(name) {
             Ok(file) => file,
             Err(ZipError::FileNotFound) => return Ok(None),
+            // An entry encrypted in the ZIP itself (ZipCrypto or AES).
+            Err(ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED)) => {
+                return Err(Exit::EncryptedFile);
+            }
             Err(_) => return Err(Exit::MalformedFile),
         };
         let mut part = Counted {
@@ -163,8 +167,32 @@ impl<'a> Archive<'a> {
     }
 }
 
+/// A segment of a URI with each `%XX` decoded. A segment that is not UTF-8 after the decoding
+/// stays as it is.
+fn decode(seg: &str) -> String {
+    let b = seg.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok());
+        match (b[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            (b'%', Some(v)) => {
+                out.push(v);
+                i += 3;
+            }
+            (c, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| seg.to_owned())
+}
+
 /// The path in the archive of the target of a relationship of a part in `dir`. A target that
-/// starts with `/` is from the root.
+/// starts with `/` is from the root. A target is a URI, so each `%XX` is decoded.
 fn resolve(dir: &str, target: &str) -> String {
     let mut parts: Vec<&str> = if target.starts_with('/') {
         Vec::new()
@@ -180,7 +208,11 @@ fn resolve(dir: &str, target: &str) -> String {
             s => parts.push(s),
         }
     }
-    parts.join("/")
+    parts
+        .iter()
+        .map(|s| decode(s))
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 #[cfg(test)]
@@ -247,6 +279,16 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_with_a_password_in_the_zip_is_encrypted() {
+        let bytes = fixtures::zip_with_password(&[("word/document.xml", "<w:document/>")]);
+        let mut a = Archive::open(&bytes).unwrap();
+        assert_eq!(
+            read_all(&mut a, "word/document.xml"),
+            Err(Exit::EncryptedFile)
+        );
+    }
+
+    #[test]
     fn an_entry_beyond_its_declared_size_is_malformed() {
         let bytes = fixtures::with_declared_size(&fixtures::zip(&[("a", "123456")]), None, 2);
         let mut a = Archive::open(&bytes).unwrap();
@@ -263,5 +305,10 @@ mod tests {
         );
         assert_eq!(resolve("ppt", "/ppt/slides/s.xml"), "ppt/slides/s.xml");
         assert_eq!(resolve("", "word/document.xml"), "word/document.xml");
+        assert_eq!(
+            resolve("ppt", "slides/slide%201.xml"),
+            "ppt/slides/slide 1.xml"
+        );
+        assert_eq!(resolve("ppt", "a%C3%A9%2.xml"), "ppt/aé%2.xml");
     }
 }
