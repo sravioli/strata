@@ -158,4 +158,4 @@ L0 covers nothing new: the theorems replace the L0 tests of the model. TC-47-03 
 
 ## Changelog
 
-- 2026-12-01: Created (#78).
+- 2026-12-01: Created (#78, [diff](https://github.com/sravioli/strata/pull/179/files#diff-8e28288a35d2ca4f2a35400dc5b20ad3241db9a3835ceefbf06345fc580efd14)).
