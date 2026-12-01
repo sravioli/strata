@@ -115,7 +115,7 @@ These tables are new. Each table that a tenant owns follows the three rules of 0
 | Column | Meaning |
 |---|---|
 | `tenant_id`, `document_id`, `revision`, `part` | The primary key. `part` counts from 1 in the order of the text. |
-| `location_kind`, `location_number` | `page`, `sheet` or `slide`, and its number from 1 |
+| `location_kind`, `location_number` | `page`, `section`, `sheet` or `slide`, and its number from 1 (design 0102) |
 | `part_text` | At most 64 KB of text |
 | `tsv` | `tsvector`, generated and stored: `to_tsvector('simple', part_text)` |
 
@@ -211,7 +211,7 @@ The skeleton has only PDF. Design 0161 gives it the field `pdf_parser` and three
 The output of `strata-extract` is one JSON document:
 
 ```json
-{"format": "pdf", "pages": 2, "blocks": [{"kind": "page", "index": 1, "text": "…"}]}
+{"format": "pdf", "count": 2, "blocks": [{"kind": "page", "index": 1, "text": "…"}]}
 ```
 
 The worker checks it as 0007 says. It splits a block above 64 KB at the last whitespace before 64 KB, or at 64 KB when the block has no whitespace there. A `tsvector` must be less than 1 MB, and it records positions only up to 16,383 (PostgreSQL documentation, "Limitations" of text search). A part of 64 KB stays far below both limits.
@@ -435,3 +435,4 @@ These questions belong to later designs:
 - 2026-11-26: Checked the `leakproof` mark in `strata migrate`, limited the time of a request body, and added TLS to PostgreSQL (#154, [diff](https://github.com/sravioli/strata/pull/155/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
 - 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
 - 2026-11-30: Replaced `pdftotext` with the three PDF parsers of design 0161 (#161, [diff](https://github.com/sravioli/strata/pull/167/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
+- 2026-12-01: Added the location kind `section` and the field `count` of design 0102 (#102, [diff](https://github.com/sravioli/strata/pull/PRNUM/files#diff-ae3f1904fc0c89db8650e8961984f0d5581680a039ba21364bc5dc401bfcd946)).
