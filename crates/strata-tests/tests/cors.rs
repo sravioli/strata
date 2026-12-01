@@ -3,7 +3,6 @@
 
 mod common;
 
-use std::path::PathBuf;
 use std::process::Command;
 
 use axum::body::Body;
@@ -151,15 +150,6 @@ async fn tc_65_04_the_api_exposes_retry_after() {
         exposed.split(',').any(|s| s.trim() == "retry-after"),
         "{exposed}"
     );
-}
-
-/// The `strata` binary of the build of this test, as in `telemetry.rs`.
-fn strata_bin() -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    exe.ancestors()
-        .map(|a| a.join("strata"))
-        .find(|p| p.is_file())
-        .unwrap_or_else(|| panic!("build strata first ({})", exe.display()))
 }
 
 /// TC-65-05

@@ -14,6 +14,7 @@ use strata_core::job::{ErrorClass, Event, Job, JobState, LEASE_SECONDS, job_step
 use strata_core::revision::{Event as RevisionEvent, Revision, RevisionState, revision_step};
 
 use crate::extraction::Part;
+use crate::parsers::PdfParser;
 use uuid::Uuid;
 
 use super::{Error, Params, Pool, READ_TENANT, TenantTx, Tx};
@@ -292,17 +293,18 @@ pub enum End {
     LeaseLost,
 }
 
-const READ_REVISION: &str = "select state, retry_mark, error_class, no_text, etag from revisions \
+const READ_REVISION: &str = "select state, retry_mark, error_class, no_text, etag, pdf_parser \
+     from revisions \
      where tenant_id = $1 and document_id = $2 and revision = $3";
 
-/// The revision of a claimed job, for `may_extract` at the claim, and the `ETag` that its finish
-/// checked (null for a finish before V6). `None` when the tenant of the
+/// The revision of a claimed job, for `may_extract` at the claim, the `ETag` that its finish
+/// checked (null for a finish before V6), and its `pdf_parser` (0161). `None` when the tenant of the
 /// job has no such revision (TC-3-17). No lock: `end_job` locks the document first and then the
 /// revision, and a lock here before the document could deadlock with it.
 pub async fn read_revision(
     tx: &mut TenantTx,
     claimed: &Claimed,
-) -> Result<Option<(Revision, Option<String>)>, Error> {
+) -> Result<Option<(Revision, Option<String>, PdfParser)>, Error> {
     let tenant = tx.tenant_id;
     let c = tx.tx.conn();
     let st = c.prepare_cached(READ_REVISION).await?;
@@ -310,7 +312,12 @@ pub async fn read_revision(
     Ok(c.query_opt(&st, p)
         .instrument(crate::db::span("read_revision"))
         .await?
-        .map(|row| (super::upload::revision_of(&row), row.get(4))))
+        .map(|row| {
+            let parser: &str = row.get(5);
+            let parser = PdfParser::parse(parser)
+                .unwrap_or_else(|| unreachable!("a value that the check refuses: {parser}"));
+            (super::upload::revision_of(&row), row.get(4), parser)
+        }))
 }
 
 const LOCK_DOCUMENT: &str = "select floor(extract(epoch from now()))::bigint from documents \

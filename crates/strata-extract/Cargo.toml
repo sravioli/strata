@@ -8,4 +8,10 @@ publish.workspace = true
 # The extraction process of tech design 0007. It runs in nsjail and reads one hostile file.
 # It has no dependency on a database, a storage or a network, and it uses one thread.
 [dependencies]
+# PDFium of `fast` (0161): loads `libpdfium.so` at run time, so the build does not need PDFium.
+# `thread_safe` puts each call behind one lock; it starts no thread.
+pdfium-render = { version = "=0.9.6", default-features = false, features = [
+  "pdfium_latest",
+  "thread_safe",
+] }
 serde_json = "=1.0.154"

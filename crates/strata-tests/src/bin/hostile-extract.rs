@@ -64,6 +64,33 @@ fn main() {
                 });
             let _ = writeln!(out, "child {child:?}");
         }
+        // TC-161-10: the file of a run of `accurate` is read-only.
+        "write-input" => {
+            let read = std::fs::read("/in.pdf").map(|b| b.len());
+            let _ = writeln!(out, "read /in.pdf {read:?}");
+            let write = std::fs::OpenOptions::new().write(true).open("/in.pdf");
+            let _ = writeln!(out, "write {}", if write.is_ok() { "ok" } else { "error" });
+        }
+        // TC-161-11: 10 threads that wait; the line gives how many started.
+        "threads" => {
+            let started: Vec<_> = (0..10)
+                .filter_map(|_| {
+                    std::thread::Builder::new()
+                        .spawn(|| std::thread::sleep(std::time::Duration::from_millis(500)))
+                        .ok()
+                })
+                .collect();
+            let _ = writeln!(out, "threads {}", started.len());
+            for t in started {
+                let _ = t.join();
+            }
+        }
+        // TC-161-11: each variable with its value. Only the fixed variable of `robust` is set.
+        "variables" => {
+            for (k, v) in std::env::vars_os() {
+                let _ = writeln!(out, "{}={}", k.to_string_lossy(), v.to_string_lossy());
+            }
+        }
         "forever" => loop {
             std::hint::spin_loop();
         },

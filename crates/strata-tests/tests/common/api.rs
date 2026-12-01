@@ -92,6 +92,7 @@ pub fn test_state(pool: Pool, bounds: Bounds) -> AppState {
         search_timeout: strata::search::TIMEOUT,
         metrics: strata::telemetry::Metrics::global(),
         cors_origins: Vec::new(),
+        pdf_parsers: strata::parsers::PdfParser::ALL.to_vec(),
     }
 }
 

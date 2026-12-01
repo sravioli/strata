@@ -37,6 +37,8 @@ pub struct AppState {
     pub metrics: Arc<crate::telemetry::Metrics>,
     /// The origins of `STRATA_CORS_ORIGINS` (0065). Empty: the router has no CORS layer.
     pub cors_origins: Vec<axum::http::HeaderValue>,
+    /// The values of `STRATA_PDF_PARSERS` (0161).
+    pub pdf_parsers: Vec<crate::parsers::PdfParser>,
 }
 
 impl FromRef<AppState> for Auth {
@@ -52,6 +54,7 @@ pub fn state(pool: db::Pool) -> Result<AppState, String> {
         crate::cors::origins(std::env::var(crate::cors::ORIGINS_VAR).ok().as_deref())?;
     let retry_after = std::env::var(crate::status::RETRY_AFTER_VAR).ok();
     let status_retry_after = crate::status::retry_after(retry_after.as_deref())?;
+    let pdf_parsers = crate::parsers::from_env()?;
     Ok(AppState {
         storage: Arc::new(Storage::from_env()?),
         auth: Auth::new(pool, Arc::new(KeyCache::new())),
@@ -66,6 +69,7 @@ pub fn state(pool: db::Pool) -> Result<AppState, String> {
         search_timeout: crate::search::TIMEOUT,
         metrics: crate::telemetry::Metrics::global(),
         cors_origins,
+        pdf_parsers,
     })
 }
 

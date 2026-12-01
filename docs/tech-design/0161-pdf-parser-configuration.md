@@ -59,12 +59,25 @@ The field `pdf_parser` has three values:
 | Value | Parser | How it runs |
 |---|---|---|
 | `accurate` | MuPDF | `strata-extract` starts the program `mutool draw -q -F text -o - /in.pdf` in the sandbox. |
-| `fast` | PDFium | The crate `pdfium-render`, linked in `strata-extract` ([#103](https://github.com/sravioli/strata/issues/103)). |
+| `fast` | PDFium | The crate `pdfium-render` in `strata-extract`. It loads `libpdfium.so` from `/pdfium` at run time. |
 | `robust` | Apache PDFBox | `strata-extract` starts a Java Runtime Environment (JRE) in the sandbox. A small class calls `PDFTextStripper` with its defaults. |
 
 The start of an upload (ADR 0005) has the optional field `pdf_parser`. The revision holds the value. The worker reads it and gives it to the extraction process. Strata ignores the field for formats that are not PDF. A value that is not one of the three gets a `400` response.
 
-The variable `STRATA_PDF_PARSERS` of the API and of the worker lists the values that a deployment enables, separated by commas. Its default is `accurate,robust`. The API answers `400` to a value that is not in the list. The worker does not start a parser that is not in the list. Thus no revision gets a parser that the worker image does not have. This applies to `fast` until the release of the helper for PDFium ([#103](https://github.com/sravioli/strata/issues/103)).
+The variable `STRATA_PDF_PARSERS` of the API and of the worker lists the values that a deployment enables, separated by commas. Its default is `accurate,robust`. A value that is not one of the three stops the process at the start, with an error that names the variable. An empty item or an empty list does the same. The API answers `400` to a value that is not in the list. A start with no value gets `accurate`, so the API also answers `400` to it when the list does not hold `accurate`. The worker does not start a parser that is not in the list. Thus no revision gets a parser that the worker image does not have.
+
+The API and the worker can have different lists. When the worker claims a revision with a value that is not in its list, it starts no parser. The revision is `Failed` with the class `ParserNotEnabled`, and the job is `Done`. A retry gives the same result until the list changes, so the job does not retry. The tenant uploads the file again after the fix.
+
+The worker reads one folder for each parser that its list holds:
+
+| Setting | Parser | Folder |
+|---|---|---|
+| `STRATA_INPUT_DIR` | `accurate` | The file of each run. The folder must exist, belong to the user of the worker, and give no right to the group or to other users. The worker does not create it. |
+| `STRATA_PDFIUM` | `fast` | `libpdfium.so`. |
+| `STRATA_JRE` | `robust` | The JRE. |
+| `STRATA_PDFBOX` | `robust` | The PDFBox jar and the class of Strata. |
+
+A missing setting, or a folder that breaks its rule, stops `strata worker` with an error that names the variable.
 
 ### Changes to the sandbox
 
@@ -73,11 +86,12 @@ The benchmark of #164 ran each parser with the arguments of `crates/strata/src/s
 MuPDF (`accurate`):
 
 - `mutool` cannot read a pipe. It stops with "cannot seek". The sandbox has no `/proc`, so `/dev/stdin` does not work. `RLIMIT_FSIZE` is 0, so the process cannot write a file.
-- Thus the worker writes the bytes of the file to a new file in a directory that only the worker can read. The sandbox mounts that file read-only at `/in.pdf`. The worker removes the file after the run.
+- Thus the worker writes the bytes of the file to a new file in `STRATA_INPUT_DIR`, a folder that only the worker can read. The sandbox mounts that file read-only at `/in.pdf`. The worker removes the file after the run, for each result of the run.
 - The file holds the same bytes that the other parsers read on standard input. The process can read the file but cannot change it.
 
 PDFBox (`robust`):
 
+- The sandbox runs the Temurin JRE 21.0.13.1+2. The class of Strata needs `javac`, so the build compiles it with the Temurin JDK 21.0.13.1+2. The JDK does not go into the sandbox or into the worker image.
 - The JVM starts threads. With `pids.max` 2 it stops at the start. The control group of this run has `pids.max` 16.
 - The JRE finds its libraries through `$ORIGIN`, and glibc resolves `$ORIGIN` through `/proc/self/exe`. Thus the run gets one fixed variable: `LD_LIBRARY_PATH=/jre/lib:/jre/lib/server`. No variable of the worker passes to the process.
 - With no `/proc`, the JVM cannot read its control group. It then sizes its heap from the memory of the machine. Thus the run gives fixed JVM flags: `-Xmx640m -Xss1m -XX:+UseSerialGC -XX:CICompilerCount=2 -XX:ReservedCodeCacheSize=64m -XX:-UsePerfData -Xlog:disable -Xlog:all=off`. The log flags stop the JVM from writing warnings into the text.
@@ -92,6 +106,8 @@ The memory limit (1 GB) stays for each parser. The heap of 640 MB and the code c
 2. It removes each other soft hyphen.
 3. It removes the bidi controls (U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069).
 4. It replaces each other control character with a space. These are U+0000 to U+001F other than newline and tab, U+007F, and U+0080 to U+009F. A carriage return is one of them. A space and not a removal keeps two words apart, as in the benchmark.
+
+PDFium joins a word at a soft hyphen at the end of a line. It gives U+0002 (U+FFFE in some calls) in place of the hyphen and the line break. For `fast`, `strata-extract` first replaces each of these characters with a soft hyphen and a line break. Step 1 then joins the word, as for the other parsers.
 
 `clean` changes no other character. Text in a right-to-left script keeps its logical order. The client that shows a snippet sets the order on the screen. One function for all parsers keeps the text equal in the ways of the requirement. The scores of #164 used the same steps.
 
@@ -133,9 +149,9 @@ N/A. The design has no theorem. L0 tests cover `clean` (pure function). L1 tests
 
 ### Infrastructure
 
-The worker image holds `mutool`, a JRE (about 100 MB or more), PDFBox and their licence texts. The image of the walking skeleton holds `pdftotext`, and this change removes it. The image is larger. No new service, queue or secret. The worker needs a private directory for the file of each MuPDF run.
+The worker image holds `mutool`, a JRE (about 100 MB or more), PDFBox and their licence texts. The image of the walking skeleton holds `pdftotext`, and this change removes it. The image is larger. No new service, queue or secret. The worker needs a private folder for the file of each MuPDF run (`STRATA_INPUT_DIR`).
 
-Rollout: the worker image first, then the API. A rollback of the worker image to an image with no MuPDF or PDFBox makes the extraction of revisions with `accurate` or `robust` fail. The same order applies to `fast` when the helper for PDFium is released.
+Rollout: the worker image first, then the API. A rollback of the worker image to an image with no MuPDF or PDFBox makes the extraction of revisions with `accurate` or `robust` fail.
 
 Metrics: the extraction time and the failure class, labelled with the value of `pdf_parser` (the value does not name a tenant). PDFBox is about 10 times slower for each page than MuPDF and uses about 30 times more memory, mostly for the start of the JVM. The metrics show the effect of `robust` on the worker.
 
@@ -154,9 +170,9 @@ The revision holds `pdf_parser` (0007). The skeleton has no such column (0049). 
 
 ### Developer
 
-The test image and the local dev image need `mutool`, the JRE and PDFBox, and not `pdftotext`. PDFium stays a binary dependency (0007). The small class for PDFBox is part of the source of Strata, and the build of the worker image compiles it.
+The test image and the local dev image need `mutool`, the JRE, PDFBox and PDFium, and not `pdftotext`. PDFium stays a binary dependency (0007). The small class for PDFBox is part of the source of Strata. The build compiles it with the JDK.
 
-The walking skeleton runs `pdftotext` (`strata-extract`, `crates/strata/src/sandbox.rs` and their tests). ADR 0011, design 0049 and the specs `extraction-sandbox` and `dev-services` name Poppler. The change that implements this design updates each of them.
+This design replaces `pdftotext` of the walking skeleton (ADR 0011, design 0049).
 
 ## Test cases
 
@@ -164,25 +180,25 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 
 | ID | Level | Given, when, then | Decided by | Automated test |
 |---|---|---|---|---|
-| TC-161-01 | L1 | Given three uploads of the same PDF, with `pdf_parser` set to `accurate`, `fast` and `robust`. When the worker extracts each one. Then MuPDF, PDFium and PDFBox extract them in this order, and each revision holds its value. | sravioli, 2026-11-29 | pending |
-| TC-161-06 | L1 | Given an upload of a PDF with no `pdf_parser`. When the worker extracts it. Then MuPDF extracts it, and the revision holds `accurate`. | sravioli, 2026-11-29 | pending |
+| TC-161-01 | L1 | Given three uploads of the same PDF, with `pdf_parser` set to `accurate`, `fast` and `robust`. When the worker extracts each one. Then MuPDF, PDFium and PDFBox extract them in this order, and each revision holds its value. | sravioli, 2026-11-29 | `crates/strata-tests/tests/upload.rs::tc_161_01_each_value_has_its_parser` |
+| TC-161-06 | L1 | Given an upload of a PDF with no `pdf_parser`. When the worker extracts it. Then MuPDF extracts it, and the revision holds `accurate`. | sravioli, 2026-11-29 | `crates/strata-tests/tests/upload.rs::tc_161_01_each_value_has_its_parser` |
 | TC-161-07 | L1 | Given an upload of a DOCX file with `pdf_parser` set to `robust`. When the worker extracts it. Then the DOCX parser extracts it, and the API did not answer `400`. | sravioli, 2026-11-29 | pending |
-| TC-161-08 | L1 | Given `STRATA_PDF_PARSERS` set to `accurate`. When a client starts an upload with `pdf_parser` set to `robust` or `fast`. Then the API answers `400` and creates no revision. | sravioli, 2026-11-29 | pending |
-| TC-161-09 | L0 | Given a `Cargo.lock` with a crate that links MuPDF. When the CI check runs. Then the check fails. | sravioli, 2026-11-29 | pending |
-| TC-161-02 | L1 | Given an upload with `pdf_parser` set to `mupdf`. When the client starts it. Then the API answers `400` and creates no revision. | sravioli, 2026-11-29 | pending |
-| TC-161-03 | L1 | Given a PDF with a bidi mark, a stray control character and a soft hyphen in the text of each parser. When the worker extracts it with each value. Then the text parts hold none of the three. | sravioli, 2026-11-29 | pending |
-| TC-161-04 | L2 | Given a PDF uploaded with `robust`. When the worker is done and the client searches for a word of the file. Then the search finds the file. | sravioli, 2026-11-29 | pending |
+| TC-161-08 | L1 | Given `STRATA_PDF_PARSERS` set to `accurate`. When a client starts an upload with `pdf_parser` set to `robust` or `fast`. Then the API answers `400` and creates no revision. | sravioli, 2026-11-29 | `crates/strata-tests/tests/pdf_parser.rs::tc_161_08_a_value_that_the_deployment_does_not_enable` |
+| TC-161-09 | L0 | Given a `Cargo.lock` with a crate that links MuPDF. When the CI check runs. Then the check fails. | sravioli, 2026-11-29 | `scripts/tests/test_check_no_mupdf_link.py::test_tc_161_09_a_crate_that_links_mupdf` |
+| TC-161-02 | L1 | Given an upload with `pdf_parser` set to `mupdf`. When the client starts it. Then the API answers `400` and creates no revision. | sravioli, 2026-11-29 | `crates/strata-tests/tests/pdf_parser.rs::tc_161_02_a_value_that_is_not_one_of_the_three` |
+| TC-161-03 | L1 | Given a PDF with a bidi mark, a stray control character and a soft hyphen in the text of each parser. When the worker extracts it with each value. Then the text parts hold none of the three. | sravioli, 2026-11-29 | `crates/strata-tests/tests/upload.rs::tc_161_03_no_bidi_mark_control_character_or_soft_hyphen` |
+| TC-161-04 | L2 | Given a PDF uploaded with `robust`. When the worker is done and the client searches for a word of the file. Then the search finds the file. | sravioli, 2026-11-29 | `crates/strata-tests/tests/l2.rs::tc_161_04_search_finds_a_file_of_robust` |
 | TC-161-05 | L2 | Given a damaged PDF that MuPDF rejects and PDFBox reads (from the corpus of #48). When the tenant uploads it with `robust`. Then the revision is `Ready`. | sravioli, 2026-11-29 | pending |
-| TC-161-10 | L1 | Given an upload with `pdf_parser` set to `accurate`. When the worker extracts it. Then `mutool` reads the file at `/in.pdf`, a write to `/in.pdf` fails, and the worker removes the file after the run. | sravioli, 2026-11-29 | pending |
-| TC-161-11 | L1 | Given an upload with `pdf_parser` set to `robust`. When the worker extracts it. Then the run has `pids.max` 16 and only the variable `LD_LIBRARY_PATH`, and the text holds no warning of the JVM. A run with `accurate` keeps `pids.max` 2 and an empty environment. | sravioli, 2026-11-29 | pending |
+| TC-161-10 | L1 | Given an upload with `pdf_parser` set to `accurate`. When the worker extracts it. Then `mutool` reads the file at `/in.pdf`, a write to `/in.pdf` fails, and the worker removes the file after the run. | sravioli, 2026-11-29 | `crates/strata-tests/tests/sandbox.rs::tc_161_10_the_file_of_accurate` |
+| TC-161-11 | L1 | Given an upload with `pdf_parser` set to `robust`. When the worker extracts it. Then the run has `pids.max` 16 and only the variable `LD_LIBRARY_PATH`, and the text holds no warning of the JVM. A run with `accurate` keeps `pids.max` 2 and an empty environment. | sravioli, 2026-11-29 | `crates/strata-tests/tests/sandbox.rs::tc_161_11_the_process_limit_and_the_variable_of_robust` |
 
 ## Unresolved questions
 
 - Will Strata ship the worker image to other parties, for example as a public image or to customers who host it? The design of [#43](https://github.com/sravioli/strata/issues/43) answers it. If the image is not shipped, the obligations of the licences for distribution do not apply. The rules above stay in each case.
-- The release of the Rust helper for PDFium depends on [#103](https://github.com/sravioli/strata/issues/103). The change for `fast` can ship after the change for `accurate` and `robust`.
 - The fallback when a parser fails is [#162](https://github.com/sravioli/strata/issues/162).
 - The pinned versions of `mupdf-tools`, the JRE and PDFBox. The benchmark used MuPDF built from source, Temurin JRE 21.0.13.1+2 and PDFBox 3.0.8 (`spike/pdf-bench-164/versions.txt`).
 
 ## Changelog
 
 - 2026-11-29: Created (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).
+- 2026-11-30: Added `ParserNotEnabled`, the folders of the parsers, the JRE and the JDK, the start with no value, and the soft hyphen of PDFium. Filled the automated tests (#161, [diff](https://github.com/sravioli/strata/pull/167/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).

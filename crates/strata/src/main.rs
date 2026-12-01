@@ -64,12 +64,15 @@ async fn run(cli: Cli) -> Result<(), String> {
             if cfg.get_user() != Some("strata_worker") {
                 return Err("STRATA_DATABASE_URL: strata worker connects as strata_worker".into());
             }
+            // Before the other settings: a list that is not valid names its variable.
+            let pdf_parsers = strata::parsers::from_env()?;
             let worker = strata::worker::Worker {
                 pool: pool(cfg, POOL_SIZE, POOL_WAIT)?,
                 storage: strata::storage::Storage::from_env()?,
-                sandbox: strata::sandbox::Sandbox::from_env()?,
+                sandbox: strata::sandbox::Sandbox::from_env(&pdf_parsers)?,
                 settings: strata::worker::SETTINGS,
                 metrics: strata::telemetry::Metrics::global(),
+                pdf_parsers,
             };
             tokio::select! {
                 () = worker.run() => {}

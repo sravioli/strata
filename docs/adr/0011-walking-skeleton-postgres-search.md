@@ -13,20 +13,21 @@ The accepted designs decide each part of Strata alone, and no design connects th
 
 ## Considered Options
 
-* PDF only with `pdftotext` in the real sandbox, and PostgreSQL full-text search
+* PDF only with one parser in the real sandbox, and PostgreSQL full-text search
 * All formats and both PDF parsers in the skeleton
 * Extraction in the worker process first, and the sandbox later
 * A separate search engine, for example ParadeDB or Tantivy
 
 ## Decision Outcome
 
-Chosen option: "PDF only with `pdftotext` in the real sandbox, and PostgreSQL full-text search". It goes through each component, the security boundary of ADR 0006 included, with no new service.
+Chosen option: "PDF only with one parser in the real sandbox, and PostgreSQL full-text search". It goes through each component, the security boundary of ADR 0006 included, with no new service.
 
 The decision has these parts:
 
 * A revision has five internal states: `AwaitingUpload`, `Uploaded`, `Ready`, `Failed` and `Superseded`, one for each public status of ADR 0009. The retry mark, `no_text`, `error_class` and the time of the status are columns.
 * The proved pure functions `revision_step` and `may_extract` in `core` hold the transitions. A final state never changes, except from `Ready` to `Superseded`.
 * One transaction ends a job. It locks the document, writes the text parts, sets `Ready`, sets older revisions to `Superseded` and removes their text parts.
+* The extraction process reads a PDF with the parser of its `pdf_parser`: `mutool` of MuPDF by default (ADR 0014, design 0161).
 * PostgreSQL 19 full-text search with the configuration `simple`. One row for each page, with parts of at most 64 KB, and a GIN index on `(tenant_id, tsv)`.
 * `QUERY /v1/search` returns one hit for each matching location in the documents of the tenant of the caller, with a snippet (tech design 0145).
 * The upload routes are under `/v1/documents`.
@@ -53,3 +54,4 @@ The decision has these parts:
 * 2026-11-24: Said "locally" in place of "on a laptop" (#134, [diff](https://github.com/sravioli/strata/pull/134/files#diff-d091c4d5751cc069bc8dfa00b07639d8cf3ceb9287ea5315ddff86be19e85cf9)).
 * 2026-11-25: Returned one search hit for each matching location, with a snippet (#145, [diff](https://github.com/sravioli/strata/pull/147/files#diff-d091c4d5751cc069bc8dfa00b07639d8cf3ceb9287ea5315ddff86be19e85cf9)).
 * 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-d091c4d5751cc069bc8dfa00b07639d8cf3ceb9287ea5315ddff86be19e85cf9)).
+* 2026-11-30: Replaced `pdftotext` with the parser of the value `pdf_parser` (#161, [diff](https://github.com/sravioli/strata/pull/167/files#diff-d091c4d5751cc069bc8dfa00b07639d8cf3ceb9287ea5315ddff86be19e85cf9)).

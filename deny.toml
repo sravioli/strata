@@ -6,6 +6,11 @@ all-features = true
 
 [advisories]
 yanked = "deny"
+ignore = [
+  # chrono is unmaintained, not vulnerable. Only pdfium-render (the `fast` parser of 0161) needs
+  # it, with no feature that removes it, and Strata calls no date function. Remove with #168.
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; only pdfium-render needs it (#168)" },
+]
 
 [licenses]
 allow = [
@@ -18,7 +23,7 @@ allow = [
   "MPL-2.0",
   "Unicode-3.0",
   "Zlib",
-  # Accepted by the owner: Garage (AGPLv3, ADR 0005) and Poppler (GPL, tech design 0007).
+  # Accepted by the owner: Garage (AGPLv3, ADR 0005), and the GPL licences of tech design 0007.
   "AGPL-3.0-only",
   "GPL-2.0-only",
   "GPL-3.0-only",

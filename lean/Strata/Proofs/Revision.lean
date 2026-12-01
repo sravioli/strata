@@ -26,6 +26,7 @@ def absClass : revision.FailureClass → Model.FailureClass
   | .ExtractionOutputTooLarge => .extractionOutputTooLarge | .ArchiveTooLarge => .archiveTooLarge
   | .UnsupportedFormat => .unsupportedFormat | .EncryptedFile => .encryptedFile
   | .MalformedFile => .malformedFile | .InvalidOutput => .invalidOutput
+  | .ParserNotEnabled => .parserNotEnabled
 def absRevEvent : revision.Event → Model.RevisionEvent
   | .Finish => .finish | .FinishTooLarge => .finishTooLarge | .Extracted n => .extracted n
   | .ExtractFailed c => .extractFailed (absClass c) | .NewerReady => .newerReady

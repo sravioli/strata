@@ -1,0 +1,139 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: The extraction process detects the format from the bytes
+
+`strata-extract` SHALL read the bytes of the file on standard input, and detect the format from the bytes only. It SHALL NOT use the file name or the declared content type to select a parser. A PDF SHALL go to the parser of the value of `pdf_parser` that the worker gives as the one argument of the process. Each other format SHALL give `UnsupportedFormat`.
+
+#### Scenario: TC-7-07 A ZIP archive with the name report.pdf
+
+- **GIVEN** a file with the name `report.pdf` and the bytes of a ZIP archive
+- **WHEN** the worker extracts it
+- **THEN** the process detects the format from the bytes, not from the name
+
+#### Scenario: A format that is not PDF
+
+- **GIVEN** the bytes of a ZIP archive
+- **WHEN** the worker extracts it
+- **THEN** the revision is `Failed` with `UnsupportedFormat`, and the job is `Done`
+
+#### Scenario: A PDF with a content type that is not PDF
+
+- **GIVEN** the bytes of a PDF with the declared content type `text/plain`, and no `pdf_parser`
+- **WHEN** the worker extracts it
+- **THEN** MuPDF extracts its text
+
+### Requirement: The extraction process writes one JSON document
+
+For a PDF, `strata-extract` SHALL write on standard output one JSON document with the fields `format`, `pages` and `blocks`. Each block SHALL have `kind` `page`, its `index` from 1, and its text after the steps of `clean`. A PDF with no text SHALL give an empty list of blocks. `strata-extract` SHALL use one thread. Its exit codes SHALL be below 128 and SHALL NOT be 255. When the parser stops on a signal, `strata-extract` SHALL exit with its crash code.
+
+#### Scenario: The known text of a PDF
+
+- **GIVEN** a PDF of two pages with a known text on each page
+- **WHEN** the worker extracts it with each of `accurate`, `fast` and `robust`
+- **THEN** each output has `format` `pdf`, `pages` 2 and one block of kind `page` for each page, with its text
+
+#### Scenario: TC-7-09 The known text of each format
+
+- **GIVEN** one PDF, DOCX, PPTX, XLSX and CSV file with known text
+- **WHEN** the worker extracts each one
+- **THEN** the output holds that text
+- **PENDING** The skeleton extracts only PDF. The scenario "The known text of a PDF" checks the PDF. DOCX, PPTX, XLSX and CSV come with #102.
+
+#### Scenario: TC-7-08 A scanned PDF with no text
+
+- **GIVEN** a scanned PDF with no text
+- **WHEN** the worker extracts it with each of `accurate`, `fast` and `robust`
+- **THEN** each revision is not `Failed`, and it holds the class `NoText`
+
+### Requirement: A PDF that the parser cannot read gets a class
+
+With each parser, a PDF that needs a user password SHALL give `EncryptedFile`. A PDF with only an owner password SHALL open with no password, and the extraction SHALL continue. A PDF that the parser cannot parse for a reason in the file SHALL give `MalformedFile`. These classes SHALL NOT retry.
+
+#### Scenario: A PDF with a user password
+
+- **GIVEN** a PDF with a user password
+- **WHEN** the worker extracts it with each of `accurate`, `fast` and `robust`
+- **THEN** each revision is `Failed` with `EncryptedFile`, and each job is `Done`
+
+#### Scenario: A PDF with only an owner password
+
+- **GIVEN** a PDF with a known text and only an owner password
+- **WHEN** the worker extracts it with each of `accurate`, `fast` and `robust`
+- **THEN** each revision is `Ready` with that text
+
+#### Scenario: A PDF with a broken structure
+
+- **GIVEN** a file that starts with `%PDF-` and has no valid structure
+- **WHEN** the worker extracts it with each of `accurate`, `fast` and `robust`
+- **THEN** each revision is `Failed` with `MalformedFile`, and each job is `Done`
+
+### Requirement: The sandbox has no network, no environment and no files of the worker
+
+The worker SHALL run each extraction process in nsjail. The process SHALL have a new network namespace with no interface, a new PID namespace and a user namespace with no rights. The file system SHALL be read-only and hold only `strata-extract`, the parser of the run and their libraries. For `accurate`, it SHALL also hold the file of the run at `/in.pdf`. For `fast`, it SHALL hold the PDFium library at `/pdfium`. For `robust`, it SHALL hold the JRE at `/jre` and PDFBox with the class of Strata. The environment SHALL be empty, except the one fixed variable of the requirement "The run of robust". The process SHALL NOT create files.
+
+#### Scenario: TC-7-01 No network
+
+- **GIVEN** an extraction process
+- **WHEN** it tries to open a network connection
+- **THEN** the attempt fails
+
+#### Scenario: TC-7-02 No environment and no secrets
+
+- **GIVEN** an extraction process
+- **WHEN** it reads its environment and tries to read the files of the worker
+- **THEN** it finds no variable of the worker and no secret
+
+### Requirement: The limits of an extraction
+
+Each extraction SHALL have the limits of 0007. They are 1 GB of memory, 60 seconds of CPU time, 120 seconds of wall-clock time, 50 MB of output, and two processes. A run of `robust` SHALL have 16 processes in place of two. The worker SHALL also stop the process at the wall-clock limit and at the output limit itself.
+
+#### Scenario: TC-7-05 More than 1 GB of memory
+
+- **GIVEN** a file that makes the parser use more than 1 GB
+- **WHEN** the worker extracts it
+- **THEN** the process stops, and the revision is `Failed` with `ExtractionMemory`
+
+#### Scenario: TC-7-06 More than 50 MB of output
+
+- **GIVEN** an extraction process that writes more than 50 MB
+- **WHEN** the worker reads the output
+- **THEN** the worker stops the process, and the revision is `Failed` with `ExtractionOutputTooLarge`
+
+#### Scenario: TC-7-04 The time limit retries one time
+
+- **GIVEN** a file that makes the parser run without end
+- **WHEN** the worker extracts it the first time
+- **THEN** the process stops at the time limit, the revision gets the retry mark and stays `processing`, and the job retries
+- **WHEN** the worker extracts it the second time
+- **THEN** the revision is `Failed` with `ExtractionTimeout`, and the job is `Done`
+
+## ADDED Requirements
+
+### Requirement: The run of accurate reads a read-only file
+
+`mutool` cannot read a pipe. For a run of `accurate`, the worker SHALL write the bytes to a new file. Only the worker SHALL be able to read its directory. The sandbox SHALL mount that file read-only at `/in.pdf`. The file SHALL hold the same bytes that the process reads on standard input. The worker SHALL remove the file after the run, for each result of the run.
+
+#### Scenario: TC-161-10 The file of accurate
+
+- **GIVEN** an upload with `pdf_parser` set to `accurate`
+- **WHEN** the worker extracts it
+- **THEN** `mutool` reads the file at `/in.pdf`, a write to `/in.pdf` fails, and the worker removes the file after the run
+
+#### Scenario: The file goes after a stop at a limit
+
+- **GIVEN** a run of `accurate` that stops at the time limit
+- **WHEN** the worker reads the result
+- **THEN** the directory of the worker holds no file of that run
+
+### Requirement: The run of robust
+
+A run of `robust` SHALL have `pids.max` 16. Its environment SHALL hold only `LD_LIBRARY_PATH=/jre/lib:/jre/lib/server`. No variable of the worker SHALL pass to the process. The JVM SHALL start with the flags `-Xmx640m -Xss1m -XX:+UseSerialGC -XX:CICompilerCount=2 -XX:ReservedCodeCacheSize=64m -XX:-UsePerfData -Xlog:disable -Xlog:all=off`. A run of `accurate` or `fast` SHALL keep `pids.max` 2 and an empty environment.
+
+#### Scenario: TC-161-11 The process limit and the variable of robust
+
+- **GIVEN** an upload with `pdf_parser` set to `robust`
+- **WHEN** the worker extracts it
+- **THEN** the run has `pids.max` 16 and only the variable `LD_LIBRARY_PATH`, and the text holds no warning of the JVM
+- **AND** a run with `accurate` or `fast` keeps `pids.max` 2 and an empty environment

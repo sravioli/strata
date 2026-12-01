@@ -392,35 +392,50 @@ fn unique_number() -> u128 {
 
 // ---- From the upload to the end of the job (task 6.1).
 
-/// Uploads a fixture with `content_type` through the routes, finishes it, and runs its job with
-/// the real `strata-extract` and `pdftotext` in the sandbox. Gives the world and the document.
-async fn extracted(fixture: &str, content_type: &str) -> (World, Uuid) {
+/// No `pdf_parser`, then each of the three values.
+const VALUES: [Option<&str>; 4] = [None, Some("accurate"), Some("fast"), Some("robust")];
+
+/// Uploads a fixture with `content_type` through the routes once for each value of `values`
+/// (`None`: no `pdf_parser`), finishes each, and runs each job with the real `strata-extract` in
+/// the sandbox. The worker enables the three values, with the folder of each. Gives the world and
+/// the documents, in the order of `values`.
+async fn extracted_with(
+    fixture: &str,
+    content_type: &str,
+    values: &[Option<&str>],
+) -> (World, Vec<Uuid>) {
     use strata::worker::{SETTINGS, Worker};
     // A new database: the worker claims any due job.
     let w = world_in_new_database(Bounds::default()).await;
     let bytes =
         std::fs::read(format!("{}/fixtures/{fixture}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-    let a = w
-        .start(
-            &w.a,
-            None,
-            json!({"file_name": "report.pdf", "content_type": content_type, "size": bytes.len()}),
-        )
-        .await;
-    assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
-    let d: Uuid = a.body["document_id"].as_str().unwrap().parse().unwrap();
-    let url: url::Url = a.body["upload_url"].as_str().unwrap().parse().unwrap();
-    assert_eq!(put(&url, &bytes, bytes.len(), Duration::ZERO).await, 200);
-    assert_accepted(&w.finish(&w.a, d, 1).await, d, 1);
+    let mut docs = Vec::new();
+    for value in values {
+        let mut body =
+            json!({"file_name": "report.pdf", "content_type": content_type, "size": bytes.len()});
+        if let Some(v) = value {
+            body["pdf_parser"] = json!(v);
+        }
+        let a = w.start(&w.a, None, body).await;
+        assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
+        let d: Uuid = a.body["document_id"].as_str().unwrap().parse().unwrap();
+        let url: url::Url = a.body["upload_url"].as_str().unwrap().parse().unwrap();
+        assert_eq!(put(&url, &bytes, bytes.len(), Duration::ZERO).await, 200);
+        assert_accepted(&w.finish(&w.a, d, 1).await, d, 1);
+        docs.push(d);
+    }
     let worker = Worker {
         pool: db::pool(config_in("strata_worker", &w.db), 4, db::POOL_WAIT).unwrap(),
         storage: storage(),
         sandbox: sandbox(&strata_extract(), None, strata::sandbox::LIMITS),
         settings: SETTINGS,
         metrics: strata::telemetry::Metrics::global(),
+        pdf_parsers: strata::parsers::PdfParser::ALL.to_vec(),
     };
-    assert!(worker.run_one().await.unwrap().is_some(), "the job runs");
-    (w, d)
+    for _ in values {
+        assert!(worker.run_one().await.unwrap().is_some(), "the job runs");
+    }
+    (w, docs)
 }
 
 impl World {
@@ -461,76 +476,150 @@ fn two_pages() -> Vec<(i32, String)> {
     vec![(1, "alpha page one".into()), (2, "bravo page two".into())]
 }
 
-/// Scenario "The known text of a PDF".
+/// Scenario "The known text of a PDF", with no value and with each value.
 #[tokio::test]
 async fn the_known_text_of_a_pdf() {
-    let (w, d) = extracted("two-pages.pdf", "application/pdf").await;
-    assert_eq!(w.state(d, 1).await, ("Ready".into(), None));
-    assert_eq!(w.result(d).await, ("Done".into(), false, two_pages()));
-    let ready: Option<i32> =
-        w.su.query_one(
-            "select ready_revision from documents where document_id = $1",
-            &[&d],
-        )
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(ready, Some(1));
+    let (w, docs) = extracted_with("two-pages.pdf", "application/pdf", &VALUES).await;
+    for (d, v) in docs.into_iter().zip(VALUES) {
+        assert_eq!(w.state(d, 1).await, ("Ready".into(), None), "{v:?}");
+        assert_eq!(
+            w.result(d).await,
+            ("Done".into(), false, two_pages()),
+            "{v:?}"
+        );
+        let ready: Option<i32> =
+            w.su.query_one(
+                "select ready_revision from documents where document_id = $1",
+                &[&d],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(ready, Some(1), "{v:?}");
+    }
 }
 
-/// Scenario "A PDF with a content type that is not PDF".
+/// Scenario "A PDF with a content type that is not PDF", with no value and with each value.
 #[tokio::test]
 async fn a_pdf_with_a_content_type_that_is_not_pdf() {
-    let (w, d) = extracted("two-pages.pdf", "text/plain").await;
-    assert_eq!(w.state(d, 1).await, ("Ready".into(), None));
-    assert_eq!(w.result(d).await.2, two_pages());
+    let (w, docs) = extracted_with("two-pages.pdf", "text/plain", &VALUES).await;
+    for (d, v) in docs.into_iter().zip(VALUES) {
+        assert_eq!(w.state(d, 1).await, ("Ready".into(), None), "{v:?}");
+        assert_eq!(w.result(d).await.2, two_pages(), "{v:?}");
+    }
 }
 
-/// TC-7-07, and the scenario "A format that is not PDF".
+/// The revision is `Failed` with `class`, its job is `Done`, and it has no text part.
+async fn assert_failed_each(fixture: &str, content_type: &str, class: &str) {
+    let (w, docs) = extracted_with(fixture, content_type, &VALUES).await;
+    for (d, v) in docs.into_iter().zip(VALUES) {
+        assert_eq!(
+            w.state(d, 1).await,
+            ("Failed".into(), Some(class.into())),
+            "{v:?}"
+        );
+        assert_eq!(w.result(d).await, ("Done".into(), false, vec![]), "{v:?}");
+    }
+}
+
+/// TC-7-07, and the scenario "A format that is not PDF", with no value and with each value.
 #[tokio::test]
 async fn tc_7_07_a_zip_archive_with_the_name_report_pdf() {
-    let (w, d) = extracted("report.pdf", "application/pdf").await;
-    assert_eq!(
-        w.state(d, 1).await,
-        ("Failed".into(), Some("UnsupportedFormat".into()))
-    );
-    assert_eq!(w.result(d).await, ("Done".into(), false, vec![]));
+    assert_failed_each("report.pdf", "application/pdf", "UnsupportedFormat").await;
 }
 
-/// TC-7-08
+/// TC-7-08, with no value and with each value.
 #[tokio::test]
 async fn tc_7_08_a_scanned_pdf_with_no_text() {
-    let (w, d) = extracted("scan-no-text.pdf", "application/pdf").await;
-    assert_eq!(w.state(d, 1).await, ("Ready".into(), None), "not Failed");
-    assert_eq!(w.result(d).await, ("Done".into(), true, vec![]), "NoText");
+    let (w, docs) = extracted_with("scan-no-text.pdf", "application/pdf", &VALUES).await;
+    for (d, v) in docs.into_iter().zip(VALUES) {
+        assert_eq!(
+            w.state(d, 1).await,
+            ("Ready".into(), None),
+            "not Failed: {v:?}"
+        );
+        assert_eq!(
+            w.result(d).await,
+            ("Done".into(), true, vec![]),
+            "NoText: {v:?}"
+        );
+    }
 }
 
-/// Scenario "A PDF with a user password".
+/// Scenario "A PDF with a user password", with no value and with each value.
 #[tokio::test]
 async fn a_pdf_with_a_user_password() {
-    let (w, d) = extracted("user-password.pdf", "application/pdf").await;
-    assert_eq!(
-        w.state(d, 1).await,
-        ("Failed".into(), Some("EncryptedFile".into()))
-    );
-    assert_eq!(w.result(d).await, ("Done".into(), false, vec![]));
+    assert_failed_each("user-password.pdf", "application/pdf", "EncryptedFile").await;
 }
 
-/// Scenario "A PDF with only an owner password".
+/// Scenario "A PDF with only an owner password", with no value and with each value.
 #[tokio::test]
 async fn a_pdf_with_only_an_owner_password() {
-    let (w, d) = extracted("owner-password.pdf", "application/pdf").await;
-    assert_eq!(w.state(d, 1).await, ("Ready".into(), None));
-    assert_eq!(w.result(d).await.2, two_pages());
+    let (w, docs) = extracted_with("owner-password.pdf", "application/pdf", &VALUES).await;
+    for (d, v) in docs.into_iter().zip(VALUES) {
+        assert_eq!(w.state(d, 1).await, ("Ready".into(), None), "{v:?}");
+        assert_eq!(w.result(d).await.2, two_pages(), "{v:?}");
+    }
 }
 
-/// Scenario "A PDF with a broken structure".
+/// Scenario "A PDF with a broken structure", with no value and with each value.
 #[tokio::test]
 async fn a_pdf_with_a_broken_structure() {
-    let (w, d) = extracted("broken.pdf", "application/pdf").await;
+    assert_failed_each("broken.pdf", "application/pdf", "MalformedFile").await;
+}
+
+/// The `pdf_parser` of revision 1 of `d`.
+async fn parser_of(w: &World, d: Uuid) -> String {
+    w.su.query_one(
+        "select pdf_parser from revisions where document_id = $1 and revision = 1",
+        &[&d],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+/// TC-161-01, TC-161-06, TC-7-11 and the scenario "The folders in the sandbox": a worker with the
+/// three values and each folder extracts one PDF with each value and one with no value. Each
+/// revision is `Ready` with the text and holds its value; no value holds `accurate`. The sandbox
+/// gives the value to `strata-extract`, and mounts only its parser (`sandbox::tests`).
+#[tokio::test]
+async fn tc_161_01_each_value_has_its_parser() {
+    let (w, docs) = extracted_with("two-pages.pdf", "application/pdf", &VALUES).await;
+    for (d, v) in docs.into_iter().zip(VALUES) {
+        assert_eq!(w.state(d, 1).await, ("Ready".into(), None), "{v:?}");
+        assert_eq!(w.result(d).await.2, two_pages(), "{v:?}");
+        assert_eq!(parser_of(&w, d).await, v.unwrap_or("accurate"));
+    }
+}
+
+/// TC-161-03: the text parts hold no bidi mark, stray control character or soft hyphen, with
+/// each value. The soft hyphen at the end of a line joins its word.
+#[tokio::test]
+async fn tc_161_03_no_bidi_mark_control_character_or_soft_hyphen() {
+    let (w, docs) = extracted_with("marks.pdf", "application/pdf", &VALUES[1..]).await;
+    for (d, v) in docs.into_iter().zip(&VALUES[1..]) {
+        let parts = w.result(d).await.2;
+        let text: String = parts.into_iter().map(|(_, t)| t).collect();
+        assert!(
+            text.contains("example text") && text.contains("charlie delta"),
+            "{v:?}: {text:?}"
+        );
+        for c in ['\u{ad}', '\u{200f}', '\u{7}'] {
+            assert!(!text.contains(c), "{v:?}: {text:?}");
+        }
+    }
+}
+
+/// Scenario "A file that is not PDF with a value": the API takes `robust` for a declared DOCX,
+/// and the bytes of a ZIP archive give `UnsupportedFormat`.
+#[tokio::test]
+async fn a_file_that_is_not_pdf_with_a_value() {
+    let docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    let (w, docs) = extracted_with("report.pdf", docx, &[Some("robust")]).await;
     assert_eq!(
-        w.state(d, 1).await,
-        ("Failed".into(), Some("MalformedFile".into()))
+        w.state(docs[0], 1).await,
+        ("Failed".into(), Some("UnsupportedFormat".into()))
     );
-    assert_eq!(w.result(d).await, ("Done".into(), false, vec![]));
+    assert_eq!(parser_of(&w, docs[0]).await, "robust");
 }

@@ -18,9 +18,22 @@ use tokio::process::Command;
 pub const NSJAIL: &str = "STRATA_NSJAIL";
 pub const EXTRACT: &str = "STRATA_EXTRACT";
 pub const CGROUP: &str = "STRATA_CGROUP";
+/// The folder of the file of each run of `accurate` (0161). Only the worker can read it.
+pub const INPUT_DIR: &str = "STRATA_INPUT_DIR";
+/// The folder of `libpdfium.so` of `fast`.
+pub const PDFIUM: &str = "STRATA_PDFIUM";
+/// The folder of the JRE of `robust`.
+pub const JRE: &str = "STRATA_JRE";
+/// The folder of the PDFBox jar and of the class of Strata of `robust`.
+pub const PDFBOX: &str = "STRATA_PDFBOX";
 
-// The path of `pdftotext` is a value of `strata-extract`, which runs it in the sandbox.
-use strata_extract::PDFTOTEXT;
+/// The processes of a run of `robust`: the JVM starts its own threads (0161).
+pub const ROBUST_PROCESSES: u32 = 16;
+/// The one variable of a run of `robust`. With no `/proc`, the JVM does not find its libraries.
+pub const ROBUST_ENV: &str = "LD_LIBRARY_PATH=/jre/lib:/jre/lib/server";
+
+// The paths in the sandbox are values of `strata-extract`, which runs the parsers.
+use strata_extract::{MUTOOL, PdfParser};
 
 /// The calls that fail with `EPERM` (owner, 2026-11-22). The list allows each other call: #103
 /// owns the allowlist of 0007. seccomp does not see the operations of an io_uring ring, so the
@@ -81,18 +94,28 @@ pub struct Sandbox {
     extract: PathBuf,
     cgroup: PathBuf,
     limits: Limits,
+    /// The folders of the enabled parsers. A parser that is not enabled has none.
+    input_dir: Option<PathBuf>,
+    pdfium: Option<PathBuf>,
+    jre: Option<PathBuf>,
+    pdfbox: Option<PathBuf>,
 }
 
 impl Sandbox {
-    /// The sandbox from the three variables, with the limits of 0007.
-    pub fn from_env() -> Result<Self, String> {
-        Self::from_vars(|k| std::env::var(k).ok(), LIMITS)
+    /// The sandbox from the variables, with the limits of 0007, for the `enabled` parsers.
+    pub fn from_env(enabled: &[PdfParser]) -> Result<Self, String> {
+        Self::from_vars(|k| std::env::var(k).ok(), LIMITS, enabled)
     }
 
     /// The sandbox from the values that `var` gives. Each error names its variable. The cgroup
     /// gets the controllers `memory`, `pids` and `cpu` for its children: the write fails when the
-    /// cgroup is not delegated to the user, or holds a process.
-    pub fn from_vars(var: impl Fn(&str) -> Option<String>, limits: Limits) -> Result<Self, String> {
+    /// cgroup is not delegated to the user, or holds a process. Only the folders of the `enabled`
+    /// parsers are read.
+    pub fn from_vars(
+        var: impl Fn(&str) -> Option<String>,
+        limits: Limits,
+        enabled: &[PdfParser],
+    ) -> Result<Self, String> {
         let path = |name: &str| -> Result<PathBuf, String> {
             let value = var(name)
                 .filter(|v| !v.is_empty())
@@ -105,6 +128,19 @@ impl Sandbox {
             }
         };
         let (nsjail, extract, cgroup) = (path(NSJAIL)?, path(EXTRACT)?, path(CGROUP)?);
+        let folder = |p: PdfParser, name: &str| match enabled.contains(&p) {
+            true => path(name).map(Some),
+            false => Ok(None),
+        };
+        let input_dir = folder(PdfParser::Accurate, INPUT_DIR)?;
+        if let Some(dir) = &input_dir {
+            private_dir(dir).map_err(|e| format!("{INPUT_DIR}: {}: {e}", dir.display()))?;
+        }
+        let pdfium = folder(PdfParser::Fast, PDFIUM)?;
+        let (jre, pdfbox) = (
+            folder(PdfParser::Robust, JRE)?,
+            folder(PdfParser::Robust, PDFBOX)?,
+        );
         // `write` with no `create`: a folder that is not a cgroup gets no new file.
         std::fs::OpenOptions::new()
             .write(true)
@@ -121,6 +157,10 @@ impl Sandbox {
             extract,
             cgroup,
             limits,
+            input_dir,
+            pdfium,
+            jre,
+            pdfbox,
         })
     }
 
@@ -128,9 +168,19 @@ impl Sandbox {
         self.limits
     }
 
-    /// The arguments of nsjail for one run in `cgroup`, the cgroup of the run.
-    fn args(&self, cgroup: &Path) -> Vec<OsString> {
+    /// The arguments of nsjail for one run of `parser` in `cgroup`, the cgroup of the run. `input`
+    /// is the file of a run of `accurate`. `None` when the parser has no folder.
+    fn args(
+        &self,
+        cgroup: &Path,
+        parser: PdfParser,
+        input: Option<&Path>,
+    ) -> Option<Vec<OsString>> {
         let l = &self.limits;
+        let processes = match parser {
+            PdfParser::Robust => ROBUST_PROCESSES,
+            _ => l.processes,
+        };
         let mib = |b: u64| (b / (1024 * 1024)).max(1).to_string();
         let mut a: Vec<OsString> = Vec::new();
         let mut push = |s: &str| a.push(s.into());
@@ -140,7 +190,7 @@ impl Sandbox {
         let values = [
             ("--cgroup_mem_max", l.memory.to_string()),
             ("--cgroup_mem_swap_max", "0".into()),
-            ("--cgroup_pids_max", l.processes.to_string()),
+            ("--cgroup_pids_max", processes.to_string()),
             ("--cgroup_cpu_ms_per_sec", "1000".into()),
             // Above the cgroup limit, so that the cgroup stops the process and the class is
             // `ExtractionMemory`, not a failed allocation.
@@ -176,47 +226,94 @@ impl Sandbox {
                 Err(_) => {}
             }
         }
-        for file in ["/etc/ld.so.cache", "/usr/share/poppler", PDFTOTEXT] {
-            if Path::new(file).exists() {
-                a.push("--bindmount_ro".into());
-                a.push(file.into());
-            }
+        if Path::new("/etc/ld.so.cache").exists() {
+            a.push("--bindmount_ro".into());
+            a.push("/etc/ld.so.cache".into());
         }
-        let mut extract = OsString::from(self.extract.as_os_str());
-        extract.push(":/strata-extract");
+        // Only the parser of the run, read-only. `mutool` needs no data folder (task 1.4).
+        let mount = |from: &Path, to: &str| -> OsString {
+            let mut m = OsString::from(from.as_os_str());
+            m.push(":");
+            m.push(to);
+            m
+        };
+        let mounts = match parser {
+            PdfParser::Accurate => vec![MUTOOL.into(), mount(input?, "/in.pdf")],
+            PdfParser::Fast => vec![mount(self.pdfium.as_deref()?, "/pdfium")],
+            PdfParser::Robust => vec![
+                mount(self.jre.as_deref()?, "/jre"),
+                mount(self.pdfbox.as_deref()?, "/pdfbox"),
+            ],
+        };
+        for m in mounts {
+            a.push("--bindmount_ro".into());
+            a.push(m);
+        }
+        if parser == PdfParser::Robust {
+            a.push("-E".into());
+            a.push(ROBUST_ENV.into());
+        }
         a.extend([
             "--bindmount_ro".into(),
-            extract,
+            mount(&self.extract, "/strata-extract"),
             "--".into(),
             "/strata-extract".into(),
+            parser.as_str().into(),
         ]);
-        a
+        Some(a)
     }
 
-    /// Runs `strata-extract` with `input` on its standard input. The run stops at the limits, or
-    /// when `cancel` ends.
-    pub async fn run(&self, input: &[u8], cancel: impl Future<Output = ()>) -> Run {
+    /// Runs `strata-extract` for `parser` with `input` on its standard input. The run stops at
+    /// the limits, or when `cancel` ends. A run of `accurate` gets the same bytes in a new file of
+    /// `STRATA_INPUT_DIR`, which goes after the run for each result.
+    pub async fn run(
+        &self,
+        input: &[u8],
+        parser: PdfParser,
+        cancel: impl Future<Output = ()>,
+    ) -> Run {
         static N: AtomicU64 = AtomicU64::new(0);
-        let cgroup = self.cgroup.join(format!(
+        let name = format!(
             "run-{}-{}",
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
-        ));
-        if let Err(e) = std::fs::create_dir(&cgroup) {
-            tracing::error!(error = %e, "the cgroup of a run");
-            return Run {
+        );
+        let failure = |what: &str, e: &dyn std::fmt::Display| {
+            tracing::error!(error = %e, "{what}");
+            Run {
                 stop: Stop::SandboxFailure,
                 output: Vec::new(),
-            };
+            }
+        };
+        let file = match (parser, &self.input_dir) {
+            (PdfParser::Accurate, Some(dir)) => match InputFile::write(dir.join(&name), input) {
+                Ok(f) => Some(f),
+                Err(e) => return failure("the input file of a run", &e),
+            },
+            _ => None,
+        };
+        let cgroup = self.cgroup.join(&name);
+        if let Err(e) = std::fs::create_dir(&cgroup) {
+            return failure("the cgroup of a run", &e);
         }
-        let result = self.run_in(&cgroup, input, cancel).await;
+        let result = match self.args(&cgroup, parser, file.as_ref().map(|f| f.0.as_path())) {
+            Some(args) => self.run_in(&cgroup, args, input, cancel).await,
+            None => failure("a parser with no folder", &parser.as_str()),
+        };
         remove_cgroup(&cgroup).await;
+        drop(file);
         result
     }
 
-    async fn run_in(&self, cgroup: &Path, input: &[u8], cancel: impl Future<Output = ()>) -> Run {
+    async fn run_in(
+        &self,
+        cgroup: &Path,
+        args: Vec<OsString>,
+        input: &[u8],
+        cancel: impl Future<Output = ()>,
+    ) -> Run {
         let child = Command::new(&self.nsjail)
-            .args(self.args(cgroup))
+            .args(args)
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -310,6 +407,53 @@ impl Sandbox {
     }
 }
 
+/// The file of a run of `accurate`. It goes when the value goes, for each result of the run.
+struct InputFile(PathBuf);
+
+impl InputFile {
+    /// A new file with `bytes`, that only the user of the worker can read.
+    fn write(path: PathBuf, bytes: &[u8]) -> std::io::Result<Self> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?;
+        // The value exists before the write, so a failed write also removes the file.
+        let file = InputFile(path);
+        std::io::Write::write_all(&mut f, bytes)?;
+        Ok(file)
+    }
+}
+
+impl Drop for InputFile {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_file(&self.0) {
+            tracing::error!(error = %e, "the removal of the input file of a run");
+        }
+    }
+}
+
+/// The rule of `STRATA_INPUT_DIR`: a folder of the user of the worker, with no right for the
+/// group or for other users. The worker does not create it.
+fn private_dir(dir: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let m = std::fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
+    // The owner of `/proc/self` is the user of this process.
+    let me = std::fs::metadata("/proc/self")
+        .map_err(|e| e.to_string())?
+        .uid();
+    if !m.is_dir() {
+        Err("is not a folder".into())
+    } else if m.uid() != me {
+        Err("belongs to a different user".into())
+    } else if m.mode() & 0o077 != 0 {
+        Err("gives a right to the group or to other users (use mode 0700)".into())
+    } else {
+        Ok(())
+    }
+}
+
 /// Stops each process in the cgroup of the run (cgroup v2, `cgroup.kill`).
 fn kill(cgroup: &Path) {
     if let Err(e) = std::fs::write(cgroup.join("cgroup.kill"), "1") {
@@ -372,30 +516,176 @@ mod tests {
         ];
         for name in [NSJAIL, EXTRACT, CGROUP] {
             let some: Vec<_> = all.iter().filter(|(n, _)| *n != name).cloned().collect();
-            let e = Sandbox::from_vars(vars(&some), LIMITS).err().unwrap();
+            let e = Sandbox::from_vars(vars(&some), LIMITS, &[]).err().unwrap();
             assert!(e.contains(name), "{e}");
         }
-        let e = Sandbox::from_vars(vars(&all), LIMITS).err().unwrap();
+        let e = Sandbox::from_vars(vars(&all), LIMITS, &[]).err().unwrap();
         assert!(e.starts_with(CGROUP) && e.contains("does not exist"), "{e}");
         let not_cgroup = [
             (NSJAIL, here.clone()),
             (EXTRACT, here.clone()),
             (CGROUP, here),
         ];
-        let e = Sandbox::from_vars(vars(&not_cgroup), LIMITS).err().unwrap();
+        let e = Sandbox::from_vars(vars(&not_cgroup), LIMITS, &[])
+            .err()
+            .unwrap();
         assert!(e.contains("not an empty delegated cgroup"), "{e}");
     }
 
+    /// A new folder with `mode`, for the rule of `STRATA_INPUT_DIR`.
+    fn folder(mode: u32) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        static N: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "strata-input-test-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
+        dir
+    }
+
+    /// Scenarios "A folder of a parser that is missing", "An input folder that other users can
+    /// read" and "No folder of a parser that is not enabled", before the write of the cgroup.
     #[test]
-    fn the_arguments_hold_the_limits_and_no_root_of_the_worker() {
-        let s = Sandbox {
+    fn the_folders_of_the_enabled_parsers() {
+        let here = std::env::current_dir().unwrap().display().to_string();
+        let ok_dir = folder(0o700);
+        let ok = ok_dir.display().to_string();
+        let base = vec![
+            (NSJAIL, here.clone()),
+            (EXTRACT, here.clone()),
+            (CGROUP, here.clone()),
+        ];
+        let all = [
+            (INPUT_DIR, ok.clone()),
+            (PDFIUM, here.clone()),
+            (JRE, here.clone()),
+            (PDFBOX, here.clone()),
+        ];
+        for name in [INPUT_DIR, PDFIUM, JRE, PDFBOX] {
+            for value in [None, Some("/nonexistent/folder".to_string())] {
+                let mut v = base.clone();
+                v.extend(all.iter().filter(|(n, _)| *n != name).cloned());
+                v.extend(value.map(|x| (name, x)));
+                let e = Sandbox::from_vars(vars(&v), LIMITS, &PdfParser::ALL)
+                    .err()
+                    .unwrap();
+                assert!(e.contains(name), "{name}: {e}");
+            }
+        }
+        for mode in [0o750, 0o705, 0o777] {
+            let dir = folder(mode);
+            let mut v = base.clone();
+            v.push((INPUT_DIR, dir.display().to_string()));
+            let e = Sandbox::from_vars(vars(&v), LIMITS, &[PdfParser::Accurate])
+                .err()
+                .unwrap();
+            std::fs::remove_dir(dir).unwrap();
+            assert!(
+                e.starts_with(INPUT_DIR) && e.contains("0700"),
+                "{mode:o}: {e}"
+            );
+        }
+        // Only accurate: no other folder is read, so the error is the cgroup.
+        let mut v = base.clone();
+        v.push((INPUT_DIR, ok));
+        let e = Sandbox::from_vars(vars(&v), LIMITS, &[PdfParser::Accurate])
+            .err()
+            .unwrap();
+        assert!(e.contains("not an empty delegated cgroup"), "{e}");
+        std::fs::remove_dir(ok_dir).unwrap();
+    }
+
+    fn test_sandbox() -> Sandbox {
+        Sandbox {
             nsjail: "/n".into(),
             extract: "/x/strata-extract".into(),
             cgroup: "/c".into(),
             limits: LIMITS,
+            input_dir: Some("/i".into()),
+            pdfium: Some("/p".into()),
+            jre: Some("/j".into()),
+            pdfbox: Some("/b".into()),
+        }
+    }
+
+    fn args(s: &Sandbox, parser: PdfParser) -> String {
+        s.args(Path::new("/c/run"), parser, Some(Path::new("/i/run-1")))
+            .unwrap()
+            .iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// The mounts, the process limit and the environment of each parser (task 6.3).
+    #[test]
+    fn each_parser_gets_only_its_mounts() {
+        let s = test_sandbox();
+        let accurate = args(&s, PdfParser::Accurate);
+        let fast = args(&s, PdfParser::Fast);
+        let robust = args(&s, PdfParser::Robust);
+        for (a, parts) in [
+            (
+                &accurate,
+                &[
+                    "--cgroup_pids_max 2",
+                    "--bindmount_ro /usr/bin/mutool",
+                    "--bindmount_ro /i/run-1:/in.pdf",
+                    "-- /strata-extract accurate",
+                ][..],
+            ),
+            (
+                &fast,
+                &[
+                    "--cgroup_pids_max 2",
+                    "--bindmount_ro /p:/pdfium",
+                    "-- /strata-extract fast",
+                ][..],
+            ),
+            (
+                &robust,
+                &[
+                    "--cgroup_pids_max 16",
+                    "--bindmount_ro /j:/jre",
+                    "--bindmount_ro /b:/pdfbox",
+                    "-E LD_LIBRARY_PATH=/jre/lib:/jre/lib/server",
+                    "-- /strata-extract robust",
+                ][..],
+            ),
+        ] {
+            for part in parts {
+                assert!(a.contains(part), "{part}: {a}");
+            }
+        }
+        assert!(!accurate.contains(" -E ") && !fast.contains(" -E "));
+        assert_eq!(robust.matches(" -E ").count(), 1);
+        assert!(!fast.contains("mutool") && !fast.contains("/jre"));
+        assert!(!robust.contains("mutool") && !robust.contains("/pdfium"));
+        assert!(!accurate.contains("/pdfium") && !accurate.contains("/jre"));
+        // A parser with no folder gets no arguments.
+        let none = Sandbox {
+            pdfium: None,
+            ..test_sandbox()
         };
+        assert!(
+            none.args(Path::new("/c/run"), PdfParser::Fast, None)
+                .is_none()
+        );
+        assert!(
+            none.args(Path::new("/c/run"), PdfParser::Accurate, None)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn the_arguments_hold_the_limits_and_no_root_of_the_worker() {
+        let s = test_sandbox();
         let a: Vec<String> = s
-            .args(Path::new("/c/run"))
+            .args(Path::new("/c/run"), PdfParser::Fast, None)
+            .unwrap()
             .iter()
             .map(|s| s.to_string_lossy().into_owned())
             .collect();
@@ -407,7 +697,7 @@ mod tests {
             "--rlimit_fsize 0",
             "--time_limit 121",
             "--cgroupv2_mount /c/run",
-            "--bindmount_ro /x/strata-extract:/strata-extract -- /strata-extract",
+            "--bindmount_ro /x/strata-extract:/strata-extract -- /strata-extract fast",
         ] {
             assert!(joined.contains(part), "{part}: {joined}");
         }

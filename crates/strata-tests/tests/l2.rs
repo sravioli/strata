@@ -35,7 +35,7 @@ fn word() -> String {
     b.iter().map(|x| (b'a' + x % 26) as char).collect()
 }
 
-/// A PDF of one page with `text` (Helvetica, so `pdftotext` reads it).
+/// A PDF of one page with `text` (Helvetica, so each parser reads it).
 fn pdf(text: &str) -> Vec<u8> {
     let stream = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
     let objects = [
@@ -140,9 +140,17 @@ async fn api(token: &str, method: &str, path: &str, body: Option<&Value>) -> Ans
 /// An upload of a PDF with `text`, to the finish. Gives the document, the revision and the
 /// `Location` of the finish.
 async fn upload(token: &str, text: &str) -> (String, i64, String) {
+    upload_with(token, text, None).await
+}
+
+/// `upload` with `pdf_parser` set to `parser`, or with no `pdf_parser`.
+async fn upload_with(token: &str, text: &str, parser: Option<&str>) -> (String, i64, String) {
     let file = pdf(text);
-    let start =
+    let mut start =
         json!({"file_name": "l2.pdf", "content_type": "application/pdf", "size": file.len()});
+    if let Some(p) = parser {
+        start["pdf_parser"] = json!(p);
+    }
     let a = api(token, "POST", "/v1/documents", Some(&start)).await;
     assert_eq!(a.status, 201, "{}", a.body);
     let document = a.body["document_id"].as_str().unwrap().to_owned();
@@ -224,6 +232,16 @@ async fn tc_49_01_from_upload_to_search_locally() {
     assert_eq!(final_status(&a, &path).await["state"], "ready");
     assert_eq!(search(&a, &w).await, BTreeSet::from([document]));
     assert!(search(&b, &w).await.is_empty());
+}
+
+/// TC-161-04: search finds a file of `robust`. `make dev` enables `accurate,robust`, the default.
+#[tokio::test]
+async fn tc_161_04_search_finds_a_file_of_robust() {
+    let a = account(A, "anna");
+    let w = word();
+    let (document, _, location) = upload_with(&a, &format!("robust {w}"), Some("robust")).await;
+    assert_eq!(final_status(&a, &location).await["state"], "ready");
+    assert_eq!(search(&a, &w).await, BTreeSet::from([document]));
 }
 
 /// TC-47-11: the `Location` of the finish until the final status.

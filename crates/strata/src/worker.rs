@@ -13,6 +13,7 @@ use crate::cleanup;
 use crate::db::job::{self, ClaimTx, End, Finish};
 use crate::db::{Error, Pool};
 use crate::extraction::{Outcome, class, outcome};
+use crate::parsers::PdfParser;
 use crate::sandbox::Sandbox;
 use crate::storage::{self, Object, Storage};
 use crate::telemetry::Metrics;
@@ -54,6 +55,8 @@ pub struct Worker {
     pub sandbox: Sandbox,
     pub settings: Settings,
     pub metrics: Arc<Metrics>,
+    /// The values of `STRATA_PDF_PARSERS` (0161).
+    pub pdf_parsers: Vec<PdfParser>,
 }
 
 impl Worker {
@@ -175,11 +178,22 @@ impl Worker {
         // At the claim: no extraction for a revision that the tenant does not have, or that
         // `may_extract` refuses (0047). The job ends in the transaction of the claim.
         let revision = job::read_revision(&mut tx, &claimed).await?;
-        let Some((_, etag)) = revision.filter(|(r, _)| may_extract(*r)) else {
+        let Some((_, etag, parser)) = revision.filter(|(r, ..)| may_extract(*r)) else {
             return job::end_job(tx, &claimed, Finish::NoExtraction)
                 .await
                 .map(Some);
         };
+        // A value that this worker does not enable starts no parser, and does not retry (0161).
+        if !self.pdf_parsers.contains(&parser) {
+            tracing::warn!(
+                pdf_parser = parser.as_str(),
+                "a parser that the worker does not enable"
+            );
+            let failed = Event::ExtractFailed(FailureClass::ParserNotEnabled);
+            return job::end_job(tx, &claimed, Finish::Extraction(failed, Vec::new()))
+                .await
+                .map(Some);
+        }
         tx.commit().await?;
 
         // A `Running` job always has a token. The nil token renews nothing, so the run stops.
@@ -198,7 +212,7 @@ impl Worker {
         let finish = match read {
             Ok(Object::Bytes(bytes)) if bytes.len() as u64 <= max => {
                 remove = false;
-                match self.extract(&bytes, lost.as_mut()).await {
+                match self.extract(&bytes, parser, lost.as_mut()).await {
                     Outcome::Text(parts) => {
                         Finish::Extraction(Event::Extracted(parts.is_empty()), parts)
                     }
@@ -247,6 +261,7 @@ impl Worker {
     async fn extract(
         &self,
         bytes: &[u8],
+        parser: PdfParser,
         cancel: impl std::future::Future<Output = ()>,
     ) -> Outcome {
         let format = match strata_extract::detect(bytes) {
@@ -256,6 +271,7 @@ impl Worker {
         let span = tracing::info_span!(
             "extraction",
             strata.format = format,
+            strata.pdf_parser = parser.as_str(),
             strata.duration_s = Empty,
             strata.exit_class = Empty,
             strata.parts = Empty,
@@ -263,14 +279,14 @@ impl Worker {
         let start = std::time::Instant::now();
         let run = self
             .sandbox
-            .run(bytes, cancel)
+            .run(bytes, parser, cancel)
             .instrument(span.clone())
             .await;
         let secs = start.elapsed().as_secs_f64();
         let exit = class(&run.stop);
         span.record("strata.duration_s", secs);
         span.record("strata.exit_class", exit);
-        self.metrics.extraction(format, exit, secs);
+        self.metrics.extraction(format, parser.as_str(), exit, secs);
         let out = outcome(run);
         if let Outcome::Text(parts) = &out {
             span.record("strata.parts", parts.len());

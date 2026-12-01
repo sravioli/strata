@@ -12,6 +12,7 @@ REQ := .github/requirements
 LINTERS := .github/linters
 BIN := $(TOOLS)/bin
 AENEAS := $(TOOLS)/aeneas
+PDFBOX_CLASS := $(TOOLS)/pdfbox/classes/PdfboxText.class
 export PATH := $(BIN):$(AENEAS):$(TOOLS)/venv/bin:$(TOOLS)/npm/node_modules/.bin:$(PATH)
 
 # The range of `make commits`. CI sets it to the commits of the pull request.
@@ -28,9 +29,9 @@ export COMPOSE
 check: lint prose test-cases rust
 
 # Toolchains that manage themselves stay out of .tools/: setup only checks for them.
-setup: tools $(BIN)/cargo-llvm-cov $(BIN)/cargo-deny $(BIN)/cog $(BIN)/betterleaks $(BIN)/nsjail $(AENEAS)/charon
+setup: tools $(BIN)/cargo-llvm-cov $(BIN)/cargo-deny $(BIN)/cog $(BIN)/betterleaks $(BIN)/nsjail $(AENEAS)/charon $(PDFBOX_CLASS)
 	@for c in cargo rustup; do command -v $$c >/dev/null || { echo "missing: $$c (make check needs it)" >&2; exit 1; }; done
-	@for t in verify:lake l1:$(firstword $(COMPOSE)) rust:pdftotext sql:psql; do command -v $${t#*:} >/dev/null || echo "warning: no $${t#*:}, so make $${t%%:*} cannot run"; done
+	@for t in verify:lake l1:$(firstword $(COMPOSE)) rust:mutool sql:psql; do command -v $${t#*:} >/dev/null || echo "warning: no $${t#*:}, so make $${t%%:*} cannot run"; done
 	@echo "setup ok"
 
 # The pinned lint and SQL tools (hashes in $(REQ)). Reinstalls when a pin changes.
@@ -51,6 +52,15 @@ $(BIN)/nsjail: $(REQ)/tools.env scripts/install-nsjail.sh
 	@pkg-config --exists protobuf libnl-route-3.0 || echo "warning: no protobuf or libnl-route-3.0 headers, so the build of nsjail can fail" >&2
 	scripts/install-nsjail.sh $(BIN)
 
+# The pinned PDF parsers of tech design 0161: the JRE, the JDK of the build, PDFBox and PDFium.
+$(TOOLS)/jre/bin/java: $(REQ)/tools.env scripts/install-parsers.sh
+	scripts/install-parsers.sh $(TOOLS)
+	touch $@
+
+# The class of PDFBox for `robust`, compiled by the pinned JDK for the pinned JRE.
+$(PDFBOX_CLASS): java/PdfboxText.java $(TOOLS)/jre/bin/java
+	$(TOOLS)/jdk/bin/javac --release 21 -Xlint:all -Werror -cp $(TOOLS)/pdfbox/pdfbox-app.jar -d $(TOOLS)/pdfbox/classes $<
+
 # The pinned release binaries (URL and SHA-256 in $(REQ)/tools.env).
 $(BIN)/%: $(REQ)/tools.env scripts/install-tool.sh
 	scripts/install-tool.sh $* $(BIN)
@@ -69,6 +79,7 @@ lint: tools
 	actionlint
 	git ls-files -z '*.toml' | xargs -0 taplo fmt --check
 	git ls-files -z 'scripts/*.sh' | xargs -0 -r shellcheck
+	python3 scripts/check-no-mupdf-link.py Cargo.lock
 
 # Templates (0000-*) stay out: they hold placeholder text.
 prose:
@@ -107,9 +118,16 @@ test-cases:
 # L1: tests against the services of compose.yaml. The services stay up, so local data stays.
 # L0 and L1 run together under coverage. The floor is in CONSTRAINTS.md.
 # The tests run in a delegated cgroup (scripts/in-cgroup.sh), for the limits of the sandbox.
+# The folders of the parsers (0161, make setup installs them). The input folder of accurate has
+# mode 0700.
+l1: export STRATA_INPUT_DIR := $(CURDIR)/.strata-dev/l1-input
+l1: export STRATA_PDFIUM := $(TOOLS)/pdfium
+l1: export STRATA_JRE := $(TOOLS)/jre
+l1: export STRATA_PDFBOX := $(TOOLS)/pdfbox
 l1: $(BIN)/cargo-llvm-cov $(BIN)/nsjail
 	$(COMPOSE) up -d --wait
 	scripts/dev-services-smoke.sh
+	mkdir -p "$$STRATA_INPUT_DIR" && chmod 700 "$$STRATA_INPUT_DIR"
 	scripts/in-cgroup.sh cargo llvm-cov --workspace --locked --features strata/testing,strata-tests/l1 \
 	  --fail-under-lines 90
 
@@ -129,7 +147,7 @@ test: test-cases
 	$(MAKE) l2
 
 # The walking skeleton on this machine (scripts/dev.sh). Ctrl-C stops it.
-dev: $(BIN)/nsjail
+dev: $(BIN)/nsjail $(PDFBOX_CLASS)
 	scripts/dev.sh
 
 # The frontend for demonstrations (tech design 0065), next to the processes of make dev.
