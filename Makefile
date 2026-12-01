@@ -169,9 +169,9 @@ commits: $(BIN)/cog
 secrets: $(BIN)/betterleaks
 	betterleaks git .
 
-# Removes the pinned tools (.tools/), and the containers, images and volumes of compose.yaml in
-# each profile. The data of the local services goes with the volumes. `make setup` installs the
-# tools again.
+# Removes the containers, images and volumes of compose.yaml in each profile, the pinned tools
+# (.tools/), and the build and run state. The data of the local services goes with the volumes.
+# `make setup` installs the tools again.
 clean:
 	-$(COMPOSE) --profile observability --profile frontend down --volumes --rmi all --remove-orphans
-	rm -rf $(TOOLS)
+	rm -rf $(TOOLS) target lean/.lake .strata-dev web/node_modules web/dist web/.astro web/test-results web/playwright-report

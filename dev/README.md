@@ -10,7 +10,7 @@ The files in this folder configure the services of `compose.yaml` for local use 
 target/debug/strata-dev token --tenant acme --sub alice
 ```
 
-`make clean` stops the services and removes their containers, images and volumes, in each profile. It also removes the pinned tools of `.tools/`. The data of PostgreSQL, Garage and Keycloak goes with the volumes. `make setup` installs the tools again.
+`make clean` stops the services and removes their containers, images and volumes, in each profile. It also removes the pinned tools of `.tools/`, `target/`, `lean/.lake/`, `.strata-dev/`, and the folders of `web/` that `web/.gitignore` names. The data of PostgreSQL, Garage and Keycloak goes with the volumes. `make setup` installs the tools again.
 
 `make hurl` runs `dev/strata.hurl` against `make dev`. It uploads the fixture `two-pages.pdf`, waits until the revision is ready, reads the status and searches as `acme` and as `globex`. It needs [Hurl](https://hurl.dev). `yaak/` holds the same requests for Yaak.
 
