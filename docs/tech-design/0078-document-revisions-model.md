@@ -36,7 +36,7 @@ Non-goals:
 The code today:
 
 - `end_job` locks the document, then the revision. It calls `revision_step` for the revision of the job.
-- When the revision becomes `Ready`, one SQL statement does four writes: the text parts of the revision, `documents.ready_revision`, `Superseded` on each older revision in a state that `NewerReady` changes, and the removal of the text parts of each older revision.
+- When the revision becomes `Ready`, one SQL statement does four writes. It writes the text parts of the revision and `documents.ready_revision`. It sets `Superseded` on each older revision in a state that `NewerReady` changes. It removes the text parts of each older revision.
 - `superseded()` asks `revision_step` which states `NewerReady` changes. Thus the SQL does not decide the change of state. It only selects the rows.
 
 ## Requirements
@@ -86,11 +86,11 @@ A Lean program `lake exe document-cases` writes `lean/cases/document.json`. The 
 - At most 3 revisions.
 - At most 6 actions.
 - The classes `MalformedFile` (no retry) and `ExtractionCrash` (one retry). The other classes act as one of these two in `revisionStep`.
-- Only the lists in which each action is one that the API or the worker can make at that point: `finish` and `finishTooLarge` only on a revision in `AwaitingUpload` or `Superseded` (rule 3 of 0047), and `extracted` or `extractFailed` only on a revision that was `uploaded` at least one time.
+- Only the actions that the API or the worker can make at that point. `finish` and `finishTooLarge` apply only to a revision in `AwaitingUpload` or `Superseded` (rule 3 of 0047). `extracted` and `extractFailed` apply only to a revision that was `uploaded` at least one time.
 
 The program removes the lists that give the same document as a shorter list with the same last action. Implementation measures the count of cases. If the test takes more than 60 seconds, the bound goes down to 5 actions, and the design records it.
 
-The verification job of CI runs the program and compares the result with the file in the repository, in the same way as the check of the translation (0009). A difference fails the check.
+The verification job of CI runs the program, and compares the result with the file in the repository. The check of the translation (0009) works in the same way. A difference fails the check.
 
 ### The differential test
 
