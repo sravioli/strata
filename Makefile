@@ -23,7 +23,7 @@ RANGE ?= origin/main..HEAD
 COMPOSE ?= $(if $(shell command -v docker),docker compose,podman compose)
 export COMPOSE
 
-.PHONY: check setup tools lint prose rust deny verify sql test-cases l1 l2 test dev web hurl commits secrets
+.PHONY: check setup tools lint prose rust deny verify sql test-cases l1 l2 test dev web hurl commits secrets clean
 .DEFAULT_GOAL := check
 
 check: lint prose test-cases rust
@@ -168,3 +168,10 @@ commits: $(BIN)/cog
 
 secrets: $(BIN)/betterleaks
 	betterleaks git .
+
+# Removes the pinned tools (.tools/), and the containers, images and volumes of compose.yaml in
+# each profile. The data of the local services goes with the volumes. `make setup` installs the
+# tools again.
+clean:
+	-$(COMPOSE) --profile observability --profile frontend down --volumes --rmi all --remove-orphans
+	rm -rf $(TOOLS)
