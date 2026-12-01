@@ -52,7 +52,7 @@ Each group ends with `make` and `make l1` green. Use the `ponytail`, `rust-route
 
 - [x] 8.1 Add the L2 test TC-102-10 to `crates/strata-tests/tests/l2.rs`: a DOCX, a PPTX, an XLSX and a CSV file, each with one known word, and a search for each word that gives the location of the word. Verify: `make l2` passes.
 - [x] 8.2 Write the points of the proposal that change a design into design 0102 ("The worker", "The CSV hint", "The archive limit" and TC-102-08 with `MalformedFile`), design 0007 (an XLSX archive with false sizes gets `MalformedFile`) and design 0161 (the check of `pdf_parser` only for a PDF, and no parser mount for a file that is not PDF). Fill the column "Automated test" of TC-102-01 to TC-102-11 in design 0102, of TC-7-03 and TC-7-09 in design 0007, and of TC-161-07 in design 0161. Add a Changelog line to each file that changes. Use the `asd-ste100` skill. Verify: `make prose lint test-cases` passes, and no scenario of this change has the marker `PENDING`.
-- [ ] 8.3 Run `make`, `make l1` and `make l2`. Verify: each target passes, and the coverage stays at 90% or more.
+- [x] 8.3 Run `make`, `make l1` and `make l2`. Verify: each target passes, and the coverage stays at 90% or more.
 
 ## Workflow follow-up
 
