@@ -202,4 +202,4 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 
 - 2026-11-29: Created (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).
 - 2026-11-30: Added `ParserNotEnabled`, the folders of the parsers, the JRE and the JDK, the start with no value, and the soft hyphen of PDFium. Filled the automated tests (#161, [diff](https://github.com/sravioli/strata/pull/167/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).
-- 2026-12-01: Checked the value only for a PDF, and filled the automated test of TC-161-07 (#102, [diff](https://github.com/sravioli/strata/pull/PRNUM/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).
+- 2026-12-01: Checked the value only for a PDF, and filled the automated test of TC-161-07 (#102, [diff](https://github.com/sravioli/strata/pull/172/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).

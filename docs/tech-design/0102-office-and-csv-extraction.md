@@ -254,4 +254,4 @@ None.
 ## Changelog
 
 - 2026-12-01: Created (#102, [diff](https://github.com/sravioli/strata/pull/171/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).
-- 2026-12-01: Let `zip` give `MalformedFile` to an archive with false sizes, and checked `pdf_parser` only for a PDF. Skipped `mc:Fallback`, kept a heading in a table in its section, and streamed the cells of XLSX. Gave `EncryptedFile` to a part encrypted in the ZIP, and filled the automated tests (#102, [diff](https://github.com/sravioli/strata/pull/PRNUM/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).
+- 2026-12-01: Let `zip` give `MalformedFile` to an archive with false sizes, and checked `pdf_parser` only for a PDF. Skipped `mc:Fallback`, kept a heading in a table in its section, and streamed the cells of XLSX. Gave `EncryptedFile` to a part encrypted in the ZIP, and filled the automated tests (#102, [diff](https://github.com/sravioli/strata/pull/172/files#diff-3407e72102b84ddb79647925d14435dd81326482b161bca69aeb13b598de8727)).
