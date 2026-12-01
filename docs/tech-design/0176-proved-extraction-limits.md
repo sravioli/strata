@@ -10,9 +10,9 @@
 Two parts of the extraction are pure logic, but only tests cover them:
 
 1. The archive limit of design 0102. An Office file must not expand to more than 500 MB. A reader adds the bytes of each part to one count, and stops when the count is above the limit.
-2. The result of a sandbox run. The worker reads how a run ended: the memory limit, the output limit, the time limit, a failure of nsjail, a signal or an exit code. It then gives the result of the run: text, a failure class for the revision, a failure of the job only, or no write.
+2. The result of a sandbox run. The worker reads how a run ended. A run ends at a limit (memory, output or time), on a failure of nsjail, on a signal or with an exit code. It then gives the result of the run. The result is text, a failure class for the revision, a failure of the job only, or no write.
 
-A fault in either part has a high cost. A fault in the archive limit lets a zip bomb use the memory of the worker. A fault in the result can store text from a run that the worker stopped, or can charge a failure of nsjail to the file of a tenant.
+A fault in either part has a high cost. A fault in the archive limit lets a zip bomb use the memory of the worker. A fault in the result can store text from a run that the worker stopped. It can also charge a failure of nsjail to the file of a tenant.
 
 Goals:
 
@@ -28,7 +28,7 @@ Non-goals:
 ## Background and references
 
 - Design 0007 ([#7](https://github.com/sravioli/strata/issues/7)) sets the limits of the sandbox, the exit codes of `strata-extract` and the failure classes.
-- Design 0102 ([#102](https://github.com/sravioli/strata/issues/102)) sets the archive limit, with two checks: the declared sizes of the entries, and a count of the bytes that the readers decompress.
+- Design 0102 ([#102](https://github.com/sravioli/strata/issues/102)) sets the archive limit. It has two checks: the declared sizes of the entries, and a count of the decompressed bytes.
 - Design 0009 ([#9](https://github.com/sravioli/strata/issues/9)) sets the proved subset, the definition of "proved" and route 1.
 - Design 0049 ([#49](https://github.com/sravioli/strata/issues/49)) proves `revision_step`. That function takes the failure class that this design gives. Its theorem `retry_once` decides which classes retry.
 
@@ -36,7 +36,7 @@ The code today:
 
 - `Counted::read` in `crates/strata-extract/src/archive.rs` adds the bytes of each read to a shared count with a saturating add. It fails the read when the count is above the limit. A later read adds to the same count, so it fails too.
 - `Archive::check_declared` compares the sum of the declared sizes with the limit. The `zip` crate gives no sum when the sum overflows `u128`, or when an entry has a data descriptor.
-- `run_in` in `crates/strata/src/sandbox.rs` gives a `Stop` from four facts, in one `match`: an OOM kill in the cgroup, the output limit, a stop by the caller, and the exit status of nsjail.
+- `run_in` in `crates/strata/src/sandbox.rs` gives a `Stop` from four facts, in one `match`. The facts are an OOM kill, the output limit, a stop by the caller, and the exit status.
 - `outcome` in `crates/strata/src/extraction.rs` gives the result from the `Stop` and the check of the output.
 - `Exit::from_code` in `crates/strata-extract/src/lib.rs` finds an exit code with an iterator. Design 0009 does not permit iterator chains.
 
@@ -48,7 +48,7 @@ The code today:
 | P2 | After one read that is above the limit, each later read of the same archive fails. |
 | P3 | A sum of declared sizes that the `zip` crate cannot give, for example a sum that overflows, fails the archive limit. |
 | P4 | An OOM kill gives `ExtractionMemory`, whatever the exit code. The output limit comes next, and then a stop by the caller. |
-| P5 | A failure of nsjail (exit 255, a stop of nsjail on a signal, or an error of the wait) gives a failure of the job, and no class for the revision. |
+| P5 | A failure of nsjail gives a failure of the job, and no class for the revision. Exit 255, a stop of nsjail on a signal and an error of the wait are failures of nsjail. |
 | P6 | A stop by the caller writes no result. |
 | P7 | The worker accepts text only from exit code 0 of `strata-extract`, with output that passed the check, and with no other stop. |
 | P8 | Each exit code of `strata-extract` gives its class of 0007. Each other code below 128 gives `ExtractionCrash`. A code of 128 or more is never an exit code of `strata-extract`. |
@@ -105,15 +105,15 @@ A model `Strata/Model/Extraction.lean` defines each function on natural numbers 
 
 | Theorem | Requirement it covers | Plain-English statement | Lean statement | Rust function it is about |
 |---|---|---|---|---|
-| `count_within_limit` | P1 | When a read is not above the limit, the new count is the old count plus the size of the read, and it is not above the limit. | `count_read c n l = ok (c', false) → c'.val = c.val + n.val ∧ c'.val ≤ l.val` | `count_read` |
+| `count_within_limit` | P1 | When a read is not above the limit, the new count is the old count plus the size of the read. The new count is not above the limit. | `count_read c n l = ok (c', false) → c'.val = c.val + n.val ∧ c'.val ≤ l.val` | `count_read` |
 | `count_over_sticky` | P2 | When the count is above the limit, each read is above the limit, whatever its size. | `c.val > l.val → ∃ c', count_read c n l = ok (c', true) ∧ c'.val > l.val` | `count_read` |
 | `count_reads_bounded` | P1, P2 | For each list of reads that starts from 0, the reads before the first read above the limit add to no more than the limit. Each read after it is above the limit too. | `Model.countReads l ns = (accepted, rest) → sum accepted ≤ l ∧ ∀ r ∈ rest, r.over` | `count_read` |
 | `declared_no_sum_fails` | P3 | With no sum, the declared sizes fail the limit. With a sum, they pass only when the sum is not above the limit. | `declared_within none l = ok false ∧ (declared_within (some s) l = ok b → (b ↔ s.val ≤ l.val))` | `declared_within` |
 | `memory_first` | P4 | An OOM kill gives `Memory`, whatever the other facts are. | `run_stop true o s w = ok .Memory` | `run_stop` |
 | `stop_order` | P4 | With no OOM kill, the output limit gives `OutputTooLarge`. With neither, a stop by the caller gives that stop. | `run_stop false true s w = ok .OutputTooLarge ∧ run_stop false false (some x) w = ok x` | `run_stop` |
-| `nsjail_failure_not_charged` | P5 | An error of the wait, a stop of nsjail on a signal, or exit code 255, with no other fact, gives a failure of the sandbox. A failure of the sandbox gives no failure class. | `w = .Error ∨ w = .Signal ∨ w = .Code 255 → run_stop false false none w = ok .SandboxFailure` and `run_result .SandboxFailure v = ok .SandboxFailure` | `run_stop`, `run_result` |
+| `nsjail_failure_not_charged` | P5 | An error of the wait gives a failure of the sandbox when no other fact applies. A stop of nsjail on a signal and exit code 255 do too. A failure of the sandbox gives no failure class. | `w = .Error ∨ w = .Signal ∨ w = .Code 255 → run_stop false false none w = ok .SandboxFailure` and `run_result .SandboxFailure v = ok .SandboxFailure` | `run_stop`, `run_result` |
 | `cancelled_writes_nothing` | P6 | The result is `Cancelled` exactly when the stop is `Cancelled`. | `run_result s v = ok .Cancelled ↔ s = .Cancelled` | `run_result` |
-| `text_only_from_clean_exit` | P7 | The result is text exactly when there is no OOM kill, no output limit and no stop by the caller, the exit code is 0, and the output passed the check. | `run_stop m o s w = ok x → run_result x v = ok .Text ↔ (m = false ∧ o = false ∧ s = none ∧ w = .Code 0 ∧ v = true)` | `run_stop`, `run_result` |
+| `text_only_from_clean_exit` | P7 | The result is text exactly when the exit code is 0 and the output passed the check. Also, there is no OOM kill, no output limit and no stop by the caller. | `run_stop m o s w = ok x → run_result x v = ok .Text ↔ (m = false ∧ o = false ∧ s = none ∧ w = .Code 0 ∧ v = true)` | `run_stop`, `run_result` |
 | `exit_codes` | P8 | Each `Exit` has a code below 128, and the code gives that `Exit` again. A code of 128 or more gives no `Exit`. | `exit_code e = ok c → c.val < 128 ∧ exit_from_code c = ok (some e)` and `c.val ≥ 128 → exit_from_code c = ok none` | `exit_code`, `exit_from_code` |
 | `exit_classes` | P8 | Exit codes 10 to 14 give `UnsupportedFormat`, `EncryptedFile`, `MalformedFile`, `ExtractionOutputTooLarge` and `ArchiveTooLarge`. Each other code below 128 except 0 gives `ExtractionCrash`. Exit code 0 with output that failed the check gives `InvalidOutput`. | `run_result (.Exit c) v = ok (.Failed (Model.exitClass c))` for each `c ≠ 0`, with `Model.exitClass` as the table of 0007, and `run_result (.Exit 0) false = ok (.Failed .InvalidOutput)` | `run_result` |
 | `signal_codes` | P5, P8 | With no other fact, exit code 137 gives `Timeout`, and each other code from 128 to 254 gives `Crash`. | `run_stop false false none (.Code 137) = ok .Timeout ∧ (128 ≤ c < 255 ∧ c ≠ 137 → run_stop false false none (.Code c) = ok .Crash)` | `run_stop` |
