@@ -131,7 +131,7 @@ Limits:
 | Format | Parser | Notes |
 |---|---|---|
 | PDF | Three parsers: the program `mutool` of MuPDF (`accurate`), PDFium through the crate `pdfium-render` (`fast`), and Apache PDFBox in a JRE (`robust`). The tenant selects one for each upload. | See "Parsers for PDF". |
-| DOCX, PPTX | The crates `zip` and `quick-xml`, with a small reader in `strata-extract` | Only the text of the body and the slides, with tables. One block for each section of a DOCX file and each slide (design 0102). |
+| DOCX, PPTX | The crates `zip` and `quick-xml`, with a small reader in `strata-extract` | The text of the body, the tables, the headers, the footers, the notes and the comments. One block for each section of a DOCX file and each slide (design 0102). |
 | XLSX | The crate `calamine` | One block of text for each sheet. |
 | CSV | The crate `csv` | One block of text for each file. The CSV hint of design 0102 selects it for bytes that are text. |
 
@@ -272,4 +272,4 @@ These questions belong to later designs:
 - 2026-11-21: Recorded the decision on TC-7-14 (#97, [diff](https://github.com/sravioli/strata/pull/97/files#diff-0404f6b543882a3ea9bb0a74987ca39bfd32de0718856cfbaf8e7c6f5188417b)).
 - 2026-11-29: Set the PDF parsers to MuPDF, PDFium and PDFBox, with the changes to the sandbox that MuPDF and PDFBox need. Also rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-0404f6b543882a3ea9bb0a74987ca39bfd32de0718856cfbaf8e7c6f5188417b)).
 - 2026-11-30: Added the class `ParserNotEnabled`, and filled the automated test of TC-7-11 (#161, [diff](https://github.com/sravioli/strata/pull/167/files#diff-0404f6b543882a3ea9bb0a74987ca39bfd32de0718856cfbaf8e7c6f5188417b)).
-- 2026-12-01: Added the location kinds of DOCX, PPTX, XLSX and CSV, the CSV hint and the field `count` of design 0102 (#102, [diff](https://github.com/sravioli/strata/pull/171/files#diff-0404f6b543882a3ea9bb0a74987ca39bfd32de0718856cfbaf8e7c6f5188417b)).
+- 2026-12-01: Added the locations and the text of DOCX, PPTX, XLSX and CSV, the CSV hint and the field `count` of design 0102 (#102, [diff](https://github.com/sravioli/strata/pull/171/files#diff-0404f6b543882a3ea9bb0a74987ca39bfd32de0718856cfbaf8e7c6f5188417b)).

@@ -91,7 +91,7 @@ The hint selects a reader only in step 4 of "Detection", when the bytes are alre
 
 ### DOCX
 
-`strata-extract` reads `word/document.xml` and `word/styles.xml` with `quick-xml`. It reads no other part.
+`strata-extract` reads `word/document.xml` and `word/styles.xml` with `quick-xml`. When the archive has them, it also reads the headers, the footers, the footnotes, the endnotes and the comments. See "Other parts of a DOCX file".
 
 The text:
 
@@ -104,11 +104,20 @@ The text:
 
 Sections: a paragraph with the outline level 0 starts a new section. The outline level comes from `w:outlineLvl` in the properties of the paragraph. When the paragraph has none, it comes from its style in `word/styles.xml`. When that style has none, it comes from the parent style (`w:basedOn`), to a depth of 10. The built-in style "Heading 1" has the outline level 0 in each language of Word. The text before the first such paragraph is section 1. When section 1 has no text, the first heading is in section 1. Thus a file with no headings is one section, and a file that starts with a heading does not start with an empty section.
 
+### Other parts of a DOCX file
+
+The text of these parts goes into a section after the text of the body of that section:
+
+- A footnote, an endnote and a comment go into the section of their reference in `word/document.xml` (`w:footnoteReference`, `w:endnoteReference` and `w:commentReference`, with the same `w:id`). An item with no reference gives no text.
+- The headers (`word/header*.xml`) and the footers (`word/footer*.xml`) go into section 1, one time for each part. A header shows on each page, but it is one text, so it gives one hit.
+
+The text of each part follows the rules of the body. Each part goes through the counter of the archive and the limit of the text.
+
 ### PPTX
 
 `strata-extract` reads `ppt/presentation.xml` and `ppt/_rels/presentation.xml.rels`. The order of `p:sldId` in `p:sldIdLst` gives the order of the slides. The relationship of each `p:sldId` gives the part of the slide. A hidden slide is a slide too. A relationship that points to no part of the archive gives `MalformedFile`.
 
-The text of a slide: the text of each `a:t`, a newline for each `a:br`, and a newline at the end of each paragraph (`a:p`). The text comes in the order of the XML of the slide. A slide with no text gets no block, as a page with no text in a PDF. `strata-extract` does not read the notes of a slide, the masters or the layouts.
+The text of a slide: the text of each `a:t`, a newline for each `a:br`, and a newline at the end of each paragraph (`a:p`). The text comes in the order of the XML of the slide. A slide with no text gets no block, as a page with no text in a PDF. The notes of a slide go into the location of the slide, after the text of the slide. The relationship of the slide of type `notesSlide` gives the part of the notes. `strata-extract` does not read the masters or the layouts, because their text shows on each slide and does not tell the slides apart.
 
 ### XLSX
 
@@ -119,6 +128,8 @@ The text of a worksheet: one line for each row with a value, and a tab between t
 ### CSV
 
 `csv` reads the text with the comma as the separator. Records can have different counts of fields, and a field in quotes can hold a newline. `strata-extract` writes one line for each record and a tab between the fields. The quotes go, and a doubled quote in a field becomes one quote. The text of the file is one block of kind `section` with the number 1.
+
+The separator is the comma only. A CSV file with semicolons, which is common in some locales, gives one field for each line. Its text is the same except the semicolons, so search still finds its words.
 
 ### The archive limit
 
@@ -222,6 +233,7 @@ L0 covers the detection of each format, the text of each reader, the sections of
 | TC-102-07 | L1 | Given an Office file with a password (a CFB container with the stream `EncryptedPackage`). When the worker extracts it. Then the revision is `Failed` with `EncryptedFile`, and the job is `Done`. | | pending |
 | TC-102-08 | L1 | Given a DOCX file whose central directory gives small sizes, and whose `word/document.xml` expands above 500 MB. When the worker extracts it. Then the revision is `Failed` with `ArchiveTooLarge`, not `ExtractionMemory`. | | pending |
 | TC-102-09 | L1 | Given a ZIP archive with no Office main part, and a CFB container with no `EncryptedPackage`. When the worker extracts each one. Then each revision is `Failed` with `UnsupportedFormat`. | | pending |
+| TC-102-11 | L1 | Given a DOCX file with a header, and a footnote and a comment in section 2, and a PPTX file with notes on slide 1. When the worker extracts each one. Then the header is in `section` 1, the footnote and the comment are in `section` 2, and the notes are in `slide` 1. | | pending |
 | TC-102-10 | L2 | Given a DOCX, a PPTX, an XLSX and a CSV file, each with one known word. When the worker is done and the client searches for each word. Then the search finds each file, with the location of the word. | | pending |
 
 These test cases move from pending to automated in this change:
@@ -232,8 +244,7 @@ These test cases move from pending to automated in this change:
 
 ## Unresolved questions
 
-- Does a DOCX file also give the text of its headers, footers, footnotes, endnotes and comments, and a PPTX file the text of its notes? This design reads only the body and the slides, as 0007 says.
-- The CSV separator is the comma only. A CSV file with semicolons, which is common in some locales, gives one field for each line. The text is the same except the semicolons, so search still finds its words.
+None.
 
 ## Changelog
 
