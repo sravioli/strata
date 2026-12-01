@@ -1,0 +1,75 @@
+---
+import Base from "../layouts/Base.astro";
+---
+
+<Base title="Revision">
+  <p class="muted">The status of one revision, from <code>GET /v1/documents/&#123;document_id&#125;/revisions/&#123;revision&#125;</code>.</p>
+  <p id="note" role="status" aria-live="polite"></p>
+  <dl id="status" class="panel" hidden></dl>
+</Base>
+
+<script>
+  import { person } from "../auth";
+  import { call, describe, uploads } from "../api";
+  import { failure } from "../formats";
+
+  const note = document.getElementById("note")!;
+  const dl = document.getElementById("status")!;
+  const params = new URLSearchParams(location.search);
+  const documentId = params.get("document_id") ?? "";
+  const revision = Number(params.get("revision"));
+
+  function show(text: string, kind: "ok" | "error" | "muted") {
+    note.className = kind;
+    note.textContent = text;
+  }
+
+  /** The fields of the status as a list of terms and values, as text. */
+  function render(s: Record<string, unknown>, fileName?: string) {
+    const rows: [string, string][] = [
+      ["File", fileName ?? "an upload of another browser"],
+      ["Document", documentId],
+      ["Revision", String(revision)],
+      ["State", String(s.state)],
+      ["Last change", String(s.updated_at)],
+    ];
+    if (typeof s.error_class === "string") rows.push(["Failure", failure(s.error_class)]);
+    if (typeof s.no_text === "boolean") rows.push(["Text", s.no_text ? "none (NoText)" : "found"]);
+    dl.replaceChildren();
+    for (const [term, value] of rows) {
+      const dt = document.createElement("dt");
+      dt.textContent = term;
+      const dd = document.createElement("dd");
+      dd.textContent = value;
+      if (term === "State") dd.dataset.state = value;
+      dl.append(dt, dd);
+    }
+    dl.hidden = false;
+  }
+
+  const p = await person();
+  if (!p) show("Sign in on the Account page first.", "muted");
+  else if (!/^[0-9a-f-]{36}$/.test(documentId) || !Number.isInteger(revision) || revision < 1) {
+    show("Open a revision from the Documents page.", "muted");
+  } else {
+    const fileName = uploads(p).find((u) => u.document_id === documentId && u.revision === revision)?.file_name;
+
+    /** One read. A status that is not final gets one more read after its Retry-After. */
+    async function read() {
+      const a = await call("GET", `/v1/documents/${documentId}/revisions/${revision}`);
+      if (a.status !== 200) return show(`The status read failed: ${describe(a)}`, "error");
+      render(a.json, fileName);
+      if (a.retryAfter !== null) {
+        show(`The status is not final. The page reads it again in ${a.retryAfter} s.`, "muted");
+        setTimeout(read, a.retryAfter * 1000);
+      } else show("The status is final.", "ok");
+    }
+    read().catch((e) => show(`The status read failed: ${e instanceof Error ? e.message : String(e)}`, "error"));
+  }
+</script>
+
+<style>
+  dl { grid-template-columns: max-content 1fr; column-gap: 1rem; }
+  dt { font-weight: 500; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+</style>
