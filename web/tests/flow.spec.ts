@@ -109,3 +109,21 @@ test("the formats, pdf_parser and the revision page in the browser", async ({ br
   const hits = await search(page, word);
   expect(hits.some((h) => h.includes(csv) && h.includes("section 1"))).toBe(true);
 });
+
+test("an upload that the API does not know", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  await signIn(page, "alice@acme", "alice-acme-dev");
+  // The key of alice@acme: the issuer, the tenant and the fixed id of dev/keycloak/strata-realm.json.
+  const key = "strata-uploads:http://localhost:8180/realms/strata:acme:6a0c1e4e-0000-4000-8000-00000000a1ce";
+  const gone = { document_id: "00000000-0000-4000-8000-00000000dead", revision: 1, file_name: "gone.pdf" };
+  await page.evaluate(([k, u]) => localStorage.setItem(k, JSON.stringify([u])), [key, gone] as const);
+
+  await page.goto("/documents");
+  await expect(page.locator("tr", { hasText: gone.document_id }).locator("td[data-state]")).toHaveAttribute(
+    "data-state",
+    "not_found",
+  );
+  await page.getByRole("button", { name: "Forget them in this browser" }).click();
+  await expect(page.locator("tr", { hasText: gone.document_id })).toHaveCount(0);
+  expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe("[]");
+});
