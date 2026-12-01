@@ -165,11 +165,15 @@ The extraction process SHALL add the uncompressed sizes in the central directory
 - **WHEN** the worker extracts it
 - **THEN** the revision is `Failed` with `ArchiveTooLarge`, the job is `Done`, and the worker continues with other jobs
 
+### Requirement: False sizes in an archive
+
+An entry that expands beyond its declared size SHALL give `MalformedFile`, before the memory limit. This class SHALL NOT retry.
+
 #### Scenario: TC-102-08 False sizes in the central directory
 
 - **GIVEN** a DOCX file whose central directory gives small sizes, and whose `word/document.xml` expands above 500 MB
 - **WHEN** the worker extracts it
-- **THEN** the revision is `Failed` with `ArchiveTooLarge`, not `ExtractionMemory`
+- **THEN** the revision is `Failed` with `MalformedFile`, not `ExtractionMemory`
 
 ### Requirement: The readers stop at the output limit
 

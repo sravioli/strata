@@ -1,8 +1,8 @@
 //! The extraction process of tech design 0007: the file on standard input, one JSON document of
 //! tech design 0049 on standard output, or a class as a fixed exit code.
 //!
-//! The one argument is the value `pdf_parser` of the revision (tech design 0161). It selects the
-//! parser of a PDF: `mutool` for `accurate`, PDFium in this process for `fast`, and PDFBox on the
+//! The first argument is the value `pdf_parser` of the revision (tech design 0161). The optional
+//! second argument `csv` is the CSV hint of design 0102. The value selects the parser of a PDF: `mutool` for `accurate`, PDFium in this process for `fast`, and PDFBox on the
 //! JRE for `robust`. The process runs in nsjail as PID 1, with `pids.max` 2 (16 for `robust`).
 //! Thus it uses one thread: it writes the bytes to the parser, closes the pipe, and then reads the
 //! output (each parser reads all of its input before it writes). The worker (crate `strata`) maps
@@ -10,6 +10,18 @@
 
 use std::io::{Read, Write};
 use std::process::{Command, ExitStatus, Stdio};
+
+mod archive;
+mod delimited;
+mod docx;
+#[cfg(any(test, feature = "fixtures"))]
+pub mod fixtures;
+mod pptx;
+mod xlsx;
+mod xml;
+
+pub use archive::MAX_EXPANDED;
+pub use delimited::csv_hint;
 
 /// The maximum size of a file (ADR 0005). The worker sends at most this many bytes.
 pub const MAX_INPUT: u64 = 100 * 1024 * 1024;
@@ -100,17 +112,19 @@ pub enum Exit {
     EncryptedFile = 11,
     MalformedFile = 12,
     OutputTooLarge = 13,
+    ArchiveTooLarge = 14,
     /// The parser stopped on a signal or did not start, or the input was above the limit.
     Crash = 20,
 }
 
 impl Exit {
-    pub const ALL: [Exit; 6] = [
+    pub const ALL: [Exit; 7] = [
         Exit::Ok,
         Exit::UnsupportedFormat,
         Exit::EncryptedFile,
         Exit::MalformedFile,
         Exit::OutputTooLarge,
+        Exit::ArchiveTooLarge,
         Exit::Crash,
     ];
 
@@ -125,18 +139,113 @@ impl Exit {
     }
 }
 
-/// The format, from the first bytes only. The file name and the content type are not trusted.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Format {
+/// The kind of a file from its first bytes only (design 0102). The worker and this process use
+/// it, so both agree on a PDF, and the worker opens no archive. The file name and the content
+/// type are not trusted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Magic {
     Pdf,
-    Unsupported,
+    Zip,
+    Cfb,
+    Other,
 }
 
-pub fn detect(bytes: &[u8]) -> Format {
-    if bytes.starts_with(b"%PDF-") {
-        Format::Pdf
-    } else {
-        Format::Unsupported
+impl Magic {
+    pub fn of(bytes: &[u8]) -> Self {
+        if bytes.starts_with(b"%PDF-") {
+            Magic::Pdf
+        } else if bytes.starts_with(b"PK\x03\x04") {
+            Magic::Zip
+        } else if bytes.starts_with(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1") {
+            Magic::Cfb
+        } else {
+            Magic::Other
+        }
+    }
+
+    /// The label of the format in the metrics and the traces of the worker (0133).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Magic::Pdf => "pdf",
+            Magic::Zip => "zip",
+            Magic::Cfb => "cfb",
+            Magic::Other => "other",
+        }
+    }
+}
+
+/// The text of each location of a file, with the count of its bytes. A reader stops at the
+/// output limit with `OutputTooLarge`, because no pipe limits a reader in this process.
+pub(crate) struct Texts {
+    parts: Vec<String>,
+    len: u64,
+}
+
+impl Texts {
+    /// One location, for a file of sections.
+    pub(crate) fn new() -> Self {
+        Texts {
+            parts: vec![String::new()],
+            len: 0,
+        }
+    }
+
+    /// No location, for a file of slides or worksheets.
+    pub(crate) fn empty() -> Self {
+        Texts {
+            parts: Vec::new(),
+            len: 0,
+        }
+    }
+
+    /// Starts the next location.
+    pub(crate) fn next(&mut self) {
+        self.parts.push(String::new());
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.parts.len()
+    }
+
+    /// True when the last location has text that is not whitespace.
+    pub(crate) fn has_text(&self) -> bool {
+        self.parts.last().is_some_and(|p| !p.trim().is_empty())
+    }
+
+    /// Adds `s` to the location `i`.
+    pub(crate) fn push_at(&mut self, i: usize, s: &str) -> Result<(), Exit> {
+        self.len += s.len() as u64;
+        if self.len > MAX_OUTPUT {
+            return Err(Exit::OutputTooLarge);
+        }
+        if let Some(part) = self.parts.get_mut(i) {
+            part.push_str(s);
+        }
+        Ok(())
+    }
+
+    /// Adds `s` to the last location.
+    pub(crate) fn push(&mut self, s: &str) -> Result<(), Exit> {
+        if self.parts.is_empty() {
+            self.next();
+        }
+        self.push_at(self.parts.len() - 1, s)
+    }
+
+    /// The end of a table cell: the end of its last paragraph gives no newline, so one row of a
+    /// table is one line.
+    pub(crate) fn end_cell(&mut self) -> Result<(), Exit> {
+        if let Some(part) = self.parts.last_mut()
+            && part.ends_with('\n')
+        {
+            part.pop();
+            self.len -= 1;
+        }
+        self.push("\t")
+    }
+
+    pub(crate) fn into_parts(self) -> Vec<String> {
+        self.parts
     }
 }
 
@@ -165,19 +274,58 @@ pub fn clean(page: &str) -> String {
         .collect()
 }
 
-/// The JSON document of 0049 for the text of a parser. Each parser ends each page with a form
-/// feed. A page with no text gets no block, so a PDF with no text gives an empty list.
+/// The JSON document of 0049 and design 0102: the format, the count of locations, and one block
+/// of `kind` for each location with text, after `clean`.
+fn document<S: AsRef<str>>(format: &str, kind: &str, parts: &[S]) -> serde_json::Value {
+    let blocks: Vec<_> = parts
+        .iter()
+        .enumerate()
+        .map(|(i, part)| (i, clean(part.as_ref())))
+        .filter(|(_, part)| !part.trim().is_empty())
+        .map(|(i, part)| serde_json::json!({"kind": kind, "index": i + 1, "text": part.trim()}))
+        .collect();
+    serde_json::json!({"format": format, "count": parts.len(), "blocks": blocks})
+}
+
+/// The JSON document for the text of a PDF parser. Each parser ends each page with a form feed.
+/// A page with no text gets no block, so a PDF with no text gives an empty list.
 pub fn pdf_document(text: &str) -> serde_json::Value {
     let pages = text.matches('\u{c}').count();
-    let blocks: Vec<_> = text
-        .split('\u{c}')
-        .take(pages)
-        .enumerate()
-        .map(|(i, page)| (i, clean(page)))
-        .filter(|(_, page)| !page.trim().is_empty())
-        .map(|(i, page)| serde_json::json!({"kind": "page", "index": i + 1, "text": page.trim()}))
-        .collect();
-    serde_json::json!({"format": "pdf", "pages": pages, "blocks": blocks})
+    let parts: Vec<&str> = text.split('\u{c}').take(pages).collect();
+    document("pdf", "page", &parts)
+}
+
+/// The document of a DOCX, PPTX or XLSX archive, or of text with the CSV hint (design 0102).
+fn other_document(magic: Magic, bytes: &[u8], csv: bool) -> Result<serde_json::Value, Exit> {
+    use archive::{Archive, Office};
+    match magic {
+        Magic::Zip => {
+            let mut archive = Archive::open(bytes)?;
+            let office = archive.office().ok_or(Exit::UnsupportedFormat)?;
+            archive.check_declared()?;
+            Ok(match office {
+                Office::Docx => {
+                    document("docx", "section", &docx::read(&mut archive)?.into_parts())
+                }
+                Office::Pptx => document("pptx", "slide", &pptx::read(&mut archive)?.into_parts()),
+                Office::Xlsx => document("xlsx", "sheet", &xlsx::read(bytes)?.into_parts()),
+            })
+        }
+        // An Office file with a password is a CFB container with this stream (0007).
+        Magic::Cfb => match cfb::CompoundFile::open(std::io::Cursor::new(bytes)) {
+            Ok(c) if c.is_stream("/EncryptedPackage") => Err(Exit::EncryptedFile),
+            _ => Err(Exit::UnsupportedFormat),
+        },
+        Magic::Other => match delimited::text(bytes) {
+            Some(text) if csv => Ok(document(
+                "csv",
+                "section",
+                &delimited::csv(text)?.into_parts(),
+            )),
+            _ => Err(Exit::UnsupportedFormat),
+        },
+        Magic::Pdf => Err(Exit::Crash),
+    }
 }
 
 /// The exit code for a `mutool` that did not end with 0. Its exit code 1 means "cannot open the
@@ -293,30 +441,40 @@ fn fast(paths: &Paths, bytes: &[u8]) -> Result<String, Exit> {
 }
 
 /// Reads the file from `input`, writes the JSON document to `output`, and gives the exit code.
-/// `parser` is the argument of the process: a missing value, or a value that is not one of the
-/// three, is a crash.
-pub fn run(parser: Option<&str>, paths: &Paths, input: impl Read, mut output: impl Write) -> Exit {
-    let Some(parser) = parser.and_then(PdfParser::parse) else {
+/// `args` are the arguments of the process: the value of `pdf_parser`, and the optional CSV hint
+/// `csv`. A missing value, a value that is not one of the three, a second argument that is not
+/// `csv`, and a third argument are a crash.
+pub fn run(args: &[&str], paths: &Paths, input: impl Read, mut output: impl Write) -> Exit {
+    let Some(parser) = args.first().and_then(|a| PdfParser::parse(a)) else {
         return Exit::Crash;
+    };
+    let csv = match args[1..] {
+        [] => false,
+        ["csv"] => true,
+        _ => return Exit::Crash,
     };
     let mut bytes = Vec::new();
     if input.take(MAX_INPUT + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > MAX_INPUT
     {
         return Exit::Crash;
     }
-    if detect(&bytes) == Format::Unsupported {
-        return Exit::UnsupportedFormat;
-    }
-    let text = match parser {
-        PdfParser::Accurate => accurate(paths, &bytes),
-        PdfParser::Fast => fast(paths, &bytes),
-        PdfParser::Robust => robust(paths, &bytes),
+    let document = match Magic::of(&bytes) {
+        Magic::Pdf => {
+            let text = match parser {
+                PdfParser::Accurate => accurate(paths, &bytes),
+                PdfParser::Fast => fast(paths, &bytes),
+                PdfParser::Robust => robust(paths, &bytes),
+            };
+            match text {
+                Ok(t) => pdf_document(&t),
+                Err(code) => return code,
+            }
+        }
+        magic => match other_document(magic, &bytes, csv) {
+            Ok(d) => d,
+            Err(code) => return code,
+        },
     };
-    let text = match text {
-        Ok(t) => t,
-        Err(code) => return code,
-    };
-    let document = pdf_document(&text);
     if serde_json::to_writer(&mut output, &document).is_err() || output.flush().is_err() {
         return Exit::Crash;
     }
@@ -329,11 +487,16 @@ mod tests {
     use std::io;
 
     #[test]
-    fn the_format_comes_from_the_first_bytes() {
-        assert_eq!(detect(b"%PDF-1.7\n"), Format::Pdf);
-        assert_eq!(detect(b"PK\x03\x04"), Format::Unsupported);
-        assert_eq!(detect(b" %PDF-1.7"), Format::Unsupported);
-        assert_eq!(detect(b""), Format::Unsupported);
+    fn the_kind_comes_from_the_first_bytes() {
+        assert_eq!(Magic::of(b"%PDF-1.7\n"), Magic::Pdf);
+        assert_eq!(Magic::of(b"PK\x03\x04"), Magic::Zip);
+        assert_eq!(Magic::of(&fixtures::encrypted()), Magic::Cfb);
+        assert_eq!(Magic::of(b" %PDF-1.7"), Magic::Other);
+        assert_eq!(Magic::of(b""), Magic::Other);
+        assert_eq!(
+            [Magic::Pdf, Magic::Zip, Magic::Cfb, Magic::Other].map(Magic::as_str),
+            ["pdf", "zip", "cfb", "other"]
+        );
     }
 
     #[test]
@@ -341,7 +504,7 @@ mod tests {
         let document = pdf_document("alpha\n\n\u{c}\n\u{c}bravo\n\u{c}");
         assert_eq!(
             document,
-            serde_json::json!({"format": "pdf", "pages": 3, "blocks": [
+            serde_json::json!({"format": "pdf", "count": 3, "blocks": [
                 {"kind": "page", "index": 1, "text": "alpha"},
                 {"kind": "page", "index": 3, "text": "bravo"},
             ]})
@@ -396,7 +559,7 @@ mod tests {
     fn a_pdf_with_no_text_gives_no_blocks() {
         assert_eq!(
             pdf_document("\n\u{c}"),
-            serde_json::json!({"format": "pdf", "pages": 1, "blocks": []})
+            serde_json::json!({"format": "pdf", "count": 1, "blocks": []})
         );
     }
 
@@ -411,32 +574,138 @@ mod tests {
         }
     }
 
+    /// The exit code and the JSON document of `run` with `args`, with no PDF parser.
+    fn extract(args: &[&str], bytes: &[u8]) -> (Exit, Option<serde_json::Value>) {
+        let mut out = Vec::new();
+        let code = run(args, &nowhere(), bytes, &mut out);
+        (code, serde_json::from_slice(&out).ok())
+    }
+
     #[test]
     fn a_format_that_is_not_pdf_starts_no_parser() {
+        let docx = fixtures::docx(&fixtures::p("alpha"));
         for p in PdfParser::ALL {
-            let mut out = Vec::new();
-            let code = run(
-                Some(p.as_str()),
-                &nowhere(),
-                &b"PK\x03\x04 report.pdf"[..],
-                &mut out,
-            );
-            assert_eq!(code, Exit::UnsupportedFormat, "{p:?}");
-            assert!(out.is_empty());
+            let (code, doc) = extract(&[p.as_str()], &docx);
+            assert_eq!(code, Exit::Ok, "{p:?}");
+            assert_eq!(doc.unwrap()["format"], "docx");
         }
+    }
+
+    #[test]
+    fn tc_7_07_a_zip_archive_and_a_container_that_are_not_office_files() {
+        // TC-7-07: the bytes of a ZIP archive, whatever the name. TC-102-09: no main part.
+        for bytes in [
+            fixtures::zip(&[("report.pdf", "%PDF-1.7")]),
+            fixtures::cfb(&["WordDocument"]),
+        ] {
+            assert_eq!(
+                extract(&["accurate"], &bytes),
+                (Exit::UnsupportedFormat, None)
+            );
+        }
+        assert_eq!(
+            extract(&["accurate"], b"PK\x03\x04 report.pdf").0,
+            Exit::MalformedFile
+        );
+    }
+
+    #[test]
+    fn tc_102_07_an_office_file_with_a_password() {
+        assert_eq!(
+            extract(&["accurate"], &fixtures::encrypted()),
+            (Exit::EncryptedFile, None)
+        );
+    }
+
+    #[test]
+    fn tc_7_09_the_known_text_of_each_format() {
+        let cases = [
+            (
+                fixtures::docx(&fixtures::p("alpha")),
+                "docx",
+                "section",
+                "alpha",
+            ),
+            (fixtures::pptx(&[("bravo", None)]), "pptx", "slide", "bravo"),
+            (
+                fixtures::xlsx(&[&[&["charlie"]]]),
+                "xlsx",
+                "sheet",
+                "charlie",
+            ),
+            (b"delta,echo\n".to_vec(), "csv", "section", "delta\techo"),
+        ];
+        for (bytes, format, kind, text) in cases {
+            let (code, doc) = extract(&["accurate", "csv"], &bytes);
+            assert_eq!(code, Exit::Ok, "{format}");
+            assert_eq!(
+                doc.unwrap(),
+                serde_json::json!({"format": format, "count": 1, "blocks": [
+                    {"kind": kind, "index": 1, "text": text}]})
+            );
+        }
+    }
+
+    #[test]
+    fn tc_102_05_text_needs_the_hint() {
+        assert_eq!(
+            extract(&["accurate"], b"a,b\n"),
+            (Exit::UnsupportedFormat, None)
+        );
+        assert_eq!(
+            extract(&["accurate", "csv"], b"caf\xE9,b"),
+            (Exit::UnsupportedFormat, None)
+        );
+        let (code, doc) = extract(&["accurate", "csv"], b"\xEF\xBB\xBFa,b");
+        assert_eq!(code, Exit::Ok);
+        assert_eq!(doc.unwrap()["blocks"][0]["text"], "a\tb");
+    }
+
+    #[test]
+    fn tc_102_06_an_xlsx_file_with_the_hint_is_xlsx() {
+        let (code, doc) = extract(&["accurate", "csv"], &fixtures::xlsx(&[&[&["a"]]]));
+        assert_eq!(code, Exit::Ok);
+        assert_eq!(doc.unwrap()["format"], "xlsx");
+    }
+
+    #[test]
+    fn a_declared_size_above_the_limit() {
+        let bytes =
+            fixtures::with_declared_size(&fixtures::docx(&fixtures::p("a")), None, 0xFFFF_FFF0);
+        assert_eq!(
+            extract(&["accurate"], &bytes),
+            (Exit::ArchiveTooLarge, None)
+        );
+    }
+
+    #[test]
+    fn a_reader_stops_at_the_output_limit() {
+        let word = "word ".repeat(1024 * 1024);
+        let big = |n: usize| fixtures::docx(&fixtures::p(&word).repeat(n));
+        assert_eq!(extract(&["accurate"], &big(10)).0, Exit::OutputTooLarge);
+        assert_eq!(extract(&["accurate"], &big(9)).0, Exit::Ok);
     }
 
     #[test]
     fn a_parser_that_does_not_start_is_a_crash() {
         for p in PdfParser::ALL {
-            let code = run(Some(p.as_str()), &nowhere(), &b"%PDF-1.7"[..], Vec::new());
+            let code = run(&[p.as_str()], &nowhere(), &b"%PDF-1.7"[..], Vec::new());
             assert_eq!(code, Exit::Crash, "{p:?}");
         }
     }
 
     #[test]
     fn no_argument_or_a_value_that_is_not_one_of_the_three_is_a_crash() {
-        for arg in [None, Some(""), Some("mupdf"), Some("Accurate")] {
+        let bad: [&[&str]; 7] = [
+            &[],
+            &[""],
+            &["mupdf"],
+            &["Accurate"],
+            &["accurate", "CSV"],
+            &["accurate", ""],
+            &["accurate", "csv", "csv"],
+        ];
+        for arg in bad {
             let mut out = Vec::new();
             assert_eq!(
                 run(arg, &nowhere(), &b"%PDF-1.7"[..], &mut out),
@@ -451,7 +720,7 @@ mod tests {
     fn an_input_above_the_limit_is_a_crash() {
         let input = io::repeat(b'%').take(MAX_INPUT + 1);
         assert_eq!(
-            run(Some("accurate"), &nowhere(), input, Vec::new()),
+            run(&["accurate"], &nowhere(), input, Vec::new()),
             Exit::Crash
         );
     }

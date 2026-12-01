@@ -145,9 +145,20 @@ async fn upload(token: &str, text: &str) -> (String, i64, String) {
 
 /// `upload` with `pdf_parser` set to `parser`, or with no `pdf_parser`.
 async fn upload_with(token: &str, text: &str, parser: Option<&str>) -> (String, i64, String) {
-    let file = pdf(text);
+    upload_file(token, &pdf(text), "l2.pdf", "application/pdf", parser).await
+}
+
+/// The upload of `file` with `file_name` and `content_type`: the document, the revision and the
+/// `Location` of the finish.
+async fn upload_file(
+    token: &str,
+    file: &[u8],
+    file_name: &str,
+    content_type: &str,
+    parser: Option<&str>,
+) -> (String, i64, String) {
     let mut start =
-        json!({"file_name": "l2.pdf", "content_type": "application/pdf", "size": file.len()});
+        json!({"file_name": file_name, "content_type": content_type, "size": file.len()});
     if let Some(p) = parser {
         start["pdf_parser"] = json!(p);
     }
@@ -162,7 +173,7 @@ async fn upload_with(token: &str, text: &str, parser: Option<&str>) -> (String, 
         url.port_or_known_default().unwrap()
     );
     let target = format!("{}?{}", url.path(), url.query().unwrap_or_default());
-    assert_eq!(http(&host, "PUT", &target, &[], &file).await.status, 200);
+    assert_eq!(http(&host, "PUT", &target, &[], file).await.status, 200);
     let path = format!("/v1/documents/{document}/revisions/{revision}/finish");
     let f = api(token, "POST", &path, None).await;
     assert_eq!(f.status, 202, "{}", f.body);
@@ -242,6 +253,63 @@ async fn tc_161_04_search_finds_a_file_of_robust() {
     let (document, _, location) = upload_with(&a, &format!("robust {w}"), Some("robust")).await;
     assert_eq!(final_status(&a, &location).await["state"], "ready");
     assert_eq!(search(&a, &w).await, BTreeSet::from([document]));
+}
+
+/// TC-102-10: a DOCX, a PPTX, an XLSX and a CSV file, each with one known word. The search finds
+/// each file, with the location of the word.
+#[tokio::test]
+async fn tc_102_10_a_search_in_each_format() {
+    use strata_extract::fixtures::{docx, h1, p, pptx, xlsx};
+    let a = account(A, "anna");
+    let words: Vec<String> = (0..4).map(|_| word()).collect();
+    let files: [(Vec<u8>, &str, &str, &str, i64); 4] = [
+        (
+            docx(&[p("intro"), h1("Head"), p(&words[0])].concat()),
+            "a.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "section",
+            2,
+        ),
+        (
+            pptx(&[("intro", None), (&words[1], None)]),
+            "a.pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "slide",
+            2,
+        ),
+        (
+            xlsx(&[&[&["intro"]], &[&[&words[2]]]]),
+            "a.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "sheet",
+            2,
+        ),
+        (
+            format!("intro,{}\n", words[3]).into_bytes(),
+            "a.csv",
+            "text/csv",
+            "section",
+            1,
+        ),
+    ];
+    for ((file, name, ct, kind, number), w) in files.iter().zip(&words) {
+        let (document, _, location) = upload_file(&a, file, name, ct, None).await;
+        assert_eq!(
+            final_status(&a, &location).await["state"],
+            "ready",
+            "{name}"
+        );
+        let hits = api(&a, "QUERY", "/v1/search", Some(&json!({"q": w}))).await;
+        assert_eq!(hits.status, 200, "{}", hits.body);
+        let hits = hits.body["results"].as_array().unwrap();
+        assert_eq!(hits.len(), 1, "{name}: {hits:?}");
+        assert_eq!(hits[0]["document_id"], json!(document), "{name}");
+        assert_eq!(
+            hits[0]["location"],
+            json!({"kind": kind, "number": number}),
+            "{name}"
+        );
+    }
 }
 
 /// TC-47-11: the `Location` of the finish until the final status.

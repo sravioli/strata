@@ -66,7 +66,7 @@ The start of an upload (ADR 0005) has the optional field `pdf_parser`. The revis
 
 The variable `STRATA_PDF_PARSERS` of the API and of the worker lists the values that a deployment enables, separated by commas. Its default is `accurate,robust`. A value that is not one of the three stops the process at the start, with an error that names the variable. An empty item or an empty list does the same. The API answers `400` to a value that is not in the list. A start with no value gets `accurate`, so the API also answers `400` to it when the list does not hold `accurate`. The worker does not start a parser that is not in the list. Thus no revision gets a parser that the worker image does not have.
 
-The API and the worker can have different lists. When the worker claims a revision with a value that is not in its list, it starts no parser. The revision is `Failed` with the class `ParserNotEnabled`, and the job is `Done`. A retry gives the same result until the list changes, so the job does not retry. The tenant uploads the file again after the fix.
+The API and the worker can have different lists. When the worker reads a PDF whose revision holds a value that is not in its list, it starts no parser. The check needs the bytes, so the worker reads the file first. A file that is not PDF ignores the value, and the sandbox mounts no parser for it (design 0102). The revision is `Failed` with the class `ParserNotEnabled`, and the job is `Done`. A retry gives the same result until the list changes, so the job does not retry. The tenant uploads the file again after the fix.
 
 The worker reads one folder for each parser that its list holds:
 
@@ -182,7 +182,7 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 |---|---|---|---|---|
 | TC-161-01 | L1 | Given three uploads of the same PDF, with `pdf_parser` set to `accurate`, `fast` and `robust`. When the worker extracts each one. Then MuPDF, PDFium and PDFBox extract them in this order, and each revision holds its value. | sravioli, 2026-11-29 | `crates/strata-tests/tests/upload.rs::tc_161_01_each_value_has_its_parser` |
 | TC-161-06 | L1 | Given an upload of a PDF with no `pdf_parser`. When the worker extracts it. Then MuPDF extracts it, and the revision holds `accurate`. | sravioli, 2026-11-29 | `crates/strata-tests/tests/upload.rs::tc_161_01_each_value_has_its_parser` |
-| TC-161-07 | L1 | Given an upload of a DOCX file with `pdf_parser` set to `robust`. When the worker extracts it. Then the DOCX parser extracts it, and the API did not answer `400`. | sravioli, 2026-11-29 | pending |
+| TC-161-07 | L1 | Given an upload of a DOCX file with `pdf_parser` set to `robust`. When the worker extracts it. Then the DOCX parser extracts it, and the API did not answer `400`. | sravioli, 2026-11-29 | `crates/strata-tests/tests/upload.rs::tc_161_07_a_docx_file_with_robust` |
 | TC-161-08 | L1 | Given `STRATA_PDF_PARSERS` set to `accurate`. When a client starts an upload with `pdf_parser` set to `robust` or `fast`. Then the API answers `400` and creates no revision. | sravioli, 2026-11-29 | `crates/strata-tests/tests/pdf_parser.rs::tc_161_08_a_value_that_the_deployment_does_not_enable` |
 | TC-161-09 | L0 | Given a `Cargo.lock` with a crate that links MuPDF. When the CI check runs. Then the check fails. | sravioli, 2026-11-29 | `scripts/tests/test_check_no_mupdf_link.py::test_tc_161_09_a_crate_that_links_mupdf` |
 | TC-161-02 | L1 | Given an upload with `pdf_parser` set to `mupdf`. When the client starts it. Then the API answers `400` and creates no revision. | sravioli, 2026-11-29 | `crates/strata-tests/tests/pdf_parser.rs::tc_161_02_a_value_that_is_not_one_of_the_three` |
@@ -202,3 +202,4 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 
 - 2026-11-29: Created (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).
 - 2026-11-30: Added `ParserNotEnabled`, the folders of the parsers, the JRE and the JDK, the start with no value, and the soft hyphen of PDFium. Filled the automated tests (#161, [diff](https://github.com/sravioli/strata/pull/167/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).
+- 2026-12-01: Checked the value only for a PDF, and filled the automated test of TC-161-07 (#102, [diff](https://github.com/sravioli/strata/pull/PRNUM/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).

@@ -7,7 +7,12 @@ use std::io::{Read, Write};
 fn main() {
     let mut input = String::new();
     let _ = std::io::stdin().read_to_string(&mut input);
-    let mut words = input.split_whitespace();
+    let mut words = input.split_whitespace().peekable();
+    // A first word `%PDF-` makes the worker see a PDF, so the run gets the parser of its value
+    // (design 0102). The next word selects the behaviour.
+    if words.peek() == Some(&"%PDF-") {
+        words.next();
+    }
     let out = &mut std::io::stdout();
     match words.next().unwrap_or("") {
         // TC-7-01
@@ -126,7 +131,7 @@ fn main() {
         }
         // A copy of the output of strata-extract: the test of the sandbox itself.
         _ => {
-            let _ = out.write_all(br#"{"format":"pdf","pages":1,"blocks":[{"kind":"page","index":1,"text":"hostile"}]}"#);
+            let _ = out.write_all(br#"{"format":"pdf","count":1,"blocks":[{"kind":"page","index":1,"text":"hostile"}]}"#);
         }
     }
     let _ = out.flush();

@@ -15,3 +15,14 @@ pdfium-render = { version = "=0.9.6", default-features = false, features = [
   "thread_safe",
 ] }
 serde_json = "=1.0.154"
+# The readers of design 0102, all in safe Rust. `zip` has only `deflate` (zlib-rs), so no C codec
+# is in the sandbox. `calamine` uses the same `zip`, `quick-xml` and `cfb`.
+calamine = { version = "=0.39.0", default-features = false }
+cfb = "=0.16.0"
+csv = "=1.4.0"
+quick-xml = "=0.42.0"
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+
+[features]
+# The test files of design 0102, for the tests of `strata-tests`.
+fixtures = []

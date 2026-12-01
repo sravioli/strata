@@ -60,13 +60,17 @@ async fn upload(w: &World, t: &Tenant) -> (Uuid, String) {
 
 /// `upload` with the start body `body`.
 async fn upload_with(w: &World, t: &Tenant, body: Value) -> (Uuid, String) {
-    let bytes = fixture();
+    upload_bytes(w, t, body, &fixture()).await
+}
+
+/// The upload of `bytes` with the start body `body`.
+async fn upload_bytes(w: &World, t: &Tenant, body: Value, bytes: &[u8]) -> (Uuid, String) {
     let a = w.start(t, None, body).await;
     assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
     let d: Uuid = a.body["document_id"].as_str().unwrap().parse().unwrap();
     let url = a.body["upload_url"].as_str().unwrap().to_owned();
     assert_eq!(
-        put(&url.parse().unwrap(), &bytes, bytes.len(), Duration::ZERO).await,
+        put(&url.parse().unwrap(), bytes, bytes.len(), Duration::ZERO).await,
         200
     );
     assert_accepted(&w.finish(t, d, 1).await, d, 1);
@@ -583,4 +587,37 @@ async fn the_extraction_time_by_value() {
         .collect();
     parsers.sort();
     assert_eq!(parsers, ["accurate", "robust"]);
+}
+
+/// Scenario "The format of an Office file": the label `format` is the format of the output for a
+/// DOCX file, and `zip` from the first bytes for a ZIP archive with no Office main part. The span
+/// of the call of `strata-extract` holds the same format.
+#[tokio::test]
+async fn the_format_of_an_office_file() {
+    use strata_extract::fixtures::{docx, p, zip};
+    let t = for_tests();
+    let _g = tracing::dispatcher::set_default(&t.dispatch);
+    let (w, worker) = world(&t).await;
+    for bytes in [docx(&p("alpha")), zip(&[("a.txt", "a")])] {
+        let body = json!({"file_name": "a.docx", "content_type": "application/octet-stream", "size": bytes.len()});
+        upload_bytes(&w, &w.a, body, &bytes).await;
+        assert!(worker.run_one().await.unwrap().is_some(), "the job runs");
+    }
+    t.flush();
+    let mut formats: Vec<String> = t
+        .metric_points()
+        .into_iter()
+        .filter(|(n, _)| n == "strata.extraction.duration")
+        .flat_map(|(_, a)| a.into_iter().filter(|(k, _)| k == "format"))
+        .map(|(_, v)| v)
+        .collect();
+    formats.sort();
+    assert_eq!(formats, ["docx", "zip"]);
+    let spans = t.spans();
+    let mut spans: Vec<String> = named(&spans, "extraction")
+        .into_iter()
+        .filter_map(|s| attr(s, "strata.format"))
+        .collect();
+    spans.sort();
+    assert_eq!(spans, ["docx", "zip"]);
 }
