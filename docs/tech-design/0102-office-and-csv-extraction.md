@@ -1,7 +1,7 @@
 - Issue: #102
-- Status: draft
+- Status: accepted
 - Start date: 2026-12-01
-- Decided by:
+- Decided by: sravioli, 2026-12-01
 
 # Extraction of DOCX, PPTX, XLSX and CSV
 
@@ -224,17 +224,17 @@ L0 covers the detection of each format, the text of each reader, the sections of
 
 | ID | Level | Given, when, then | Decided by | Automated test |
 |---|---|---|---|---|
-| TC-102-01 | L1 | Given a DOCX file with text before its first heading and two headings of level 1. When the worker extracts it. Then the text parts have the locations `section` 1, 2 and 3, each with its text. | | pending |
-| TC-102-02 | L1 | Given a PPTX file of three slides, where slide 2 has no text. When the worker extracts it. Then the text parts have the locations `slide` 1 and 3. | | pending |
-| TC-102-03 | L1 | Given an XLSX file of two worksheets with known values. When the worker extracts it. Then the text parts have the locations `sheet` 1 and 2, each with the values of its worksheet. | | pending |
-| TC-102-04 | L1 | Given a CSV file with a field in quotes that holds a comma and a newline. When the worker extracts it with the content type `text/csv`. Then the text part has the location `section` 1 and the text of the field with no quotes. | | pending |
-| TC-102-05 | L1 | Given UTF-8 text with the name `data.csv` and the content type `application/octet-stream`. When the worker extracts it. Then it is CSV. The same text with the name `data.txt` and the content type `text/plain` gives `UnsupportedFormat`. | | pending |
-| TC-102-06 | L1 | Given the bytes of an XLSX file with the name `report.csv` and the content type `text/csv`. When the worker extracts it. Then `calamine` reads it as XLSX. | | pending |
-| TC-102-07 | L1 | Given an Office file with a password (a CFB container with the stream `EncryptedPackage`). When the worker extracts it. Then the revision is `Failed` with `EncryptedFile`, and the job is `Done`. | | pending |
-| TC-102-08 | L1 | Given a DOCX file whose central directory gives small sizes, and whose `word/document.xml` expands above 500 MB. When the worker extracts it. Then the revision is `Failed` with `ArchiveTooLarge`, not `ExtractionMemory`. | | pending |
-| TC-102-09 | L1 | Given a ZIP archive with no Office main part, and a CFB container with no `EncryptedPackage`. When the worker extracts each one. Then each revision is `Failed` with `UnsupportedFormat`. | | pending |
-| TC-102-11 | L1 | Given a DOCX file with a header, and a footnote and a comment in section 2, and a PPTX file with notes on slide 1. When the worker extracts each one. Then the header is in `section` 1, the footnote and the comment are in `section` 2, and the notes are in `slide` 1. | | pending |
-| TC-102-10 | L2 | Given a DOCX, a PPTX, an XLSX and a CSV file, each with one known word. When the worker is done and the client searches for each word. Then the search finds each file, with the location of the word. | | pending |
+| TC-102-01 | L1 | Given a DOCX file with text before its first heading and two headings of level 1. When the worker extracts it. Then the text parts have the locations `section` 1, 2 and 3, each with its text. | sravioli, 2026-12-01 | pending |
+| TC-102-02 | L1 | Given a PPTX file of three slides, where slide 2 has no text. When the worker extracts it. Then the text parts have the locations `slide` 1 and 3. | sravioli, 2026-12-01 | pending |
+| TC-102-03 | L1 | Given an XLSX file of two worksheets with known values. When the worker extracts it. Then the text parts have the locations `sheet` 1 and 2, each with the values of its worksheet. | sravioli, 2026-12-01 | pending |
+| TC-102-04 | L1 | Given a CSV file with a field in quotes that holds a comma and a newline. When the worker extracts it with the content type `text/csv`. Then the text part has the location `section` 1 and the text of the field with no quotes. | sravioli, 2026-12-01 | pending |
+| TC-102-05 | L1 | Given UTF-8 text with the name `data.csv` and the content type `application/octet-stream`. When the worker extracts it. Then it is CSV. The same text with the name `data.txt` and the content type `text/plain` gives `UnsupportedFormat`. | sravioli, 2026-12-01 | pending |
+| TC-102-06 | L1 | Given the bytes of an XLSX file with the name `report.csv` and the content type `text/csv`. When the worker extracts it. Then `calamine` reads it as XLSX. | sravioli, 2026-12-01 | pending |
+| TC-102-07 | L1 | Given an Office file with a password (a CFB container with the stream `EncryptedPackage`). When the worker extracts it. Then the revision is `Failed` with `EncryptedFile`, and the job is `Done`. | sravioli, 2026-12-01 | pending |
+| TC-102-08 | L1 | Given a DOCX file whose central directory gives small sizes, and whose `word/document.xml` expands above 500 MB. When the worker extracts it. Then the revision is `Failed` with `ArchiveTooLarge`, not `ExtractionMemory`. | sravioli, 2026-12-01 | pending |
+| TC-102-09 | L1 | Given a ZIP archive with no Office main part, and a CFB container with no `EncryptedPackage`. When the worker extracts each one. Then each revision is `Failed` with `UnsupportedFormat`. | sravioli, 2026-12-01 | pending |
+| TC-102-11 | L1 | Given a DOCX file with a header, and a footnote and a comment in section 2, and a PPTX file with notes on slide 1. When the worker extracts each one. Then the header is in `section` 1, the footnote and the comment are in `section` 2, and the notes are in `slide` 1. | sravioli, 2026-12-01 | pending |
+| TC-102-10 | L2 | Given a DOCX, a PPTX, an XLSX and a CSV file, each with one known word. When the worker is done and the client searches for each word. Then the search finds each file, with the location of the word. | sravioli, 2026-12-01 | pending |
 
 These test cases move from pending to automated in this change:
 
