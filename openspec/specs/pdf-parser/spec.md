@@ -39,12 +39,11 @@ The API SHALL accept `pdf_parser` for each declared content type, and SHALL NOT 
 - **GIVEN** an upload of a DOCX file with `pdf_parser` set to `robust`
 - **WHEN** the worker extracts it
 - **THEN** the DOCX parser extracts it, and the API did not answer `400`
-- **PENDING** The DOCX parser comes with #102. The scenario "A file that is not PDF with a value" checks the part of the API.
 
 #### Scenario: A file that is not PDF with a value
 
 - **GIVEN** a start with the declared content type of DOCX and `pdf_parser` set to `robust`
-- **WHEN** the client starts the upload and sends the bytes of a ZIP archive
+- **WHEN** the client starts the upload and sends the bytes of a ZIP archive with no Office main part
 - **THEN** the API answers `201`, and the revision is `Failed` with `UnsupportedFormat` after the worker is done
 
 ### Requirement: The column pdf_parser holds only the three values
@@ -79,13 +78,19 @@ The API and the worker SHALL read the variable `STRATA_PDF_PARSERS`. It lists th
 
 ### Requirement: The worker starts only an enabled parser
 
-The worker SHALL NOT start a parser for a value that is not in its `STRATA_PDF_PARSERS`. The revision SHALL be `Failed` with the class `ParserNotEnabled`, and the job SHALL be `Done`. The job SHALL NOT retry, and the revision SHALL get no retry mark.
+The worker SHALL NOT start a parser for a PDF whose value is not in its `STRATA_PDF_PARSERS`. The worker SHALL read the bytes before this check, and the check SHALL apply only when the bytes start with `%PDF-`. For such a PDF, the revision SHALL be `Failed` with the class `ParserNotEnabled`, and the job SHALL be `Done`. The job SHALL NOT retry, and the revision SHALL get no retry mark. A file that is not PDF SHALL be extracted with each value.
 
 #### Scenario: A revision with a value that the worker does not enable
 
-- **GIVEN** a revision that holds `robust`, and a worker with `STRATA_PDF_PARSERS` set to `accurate`
+- **GIVEN** a PDF revision that holds `robust`, and a worker with `STRATA_PDF_PARSERS` set to `accurate`
 - **WHEN** the worker claims its job
 - **THEN** no extraction process starts, the revision is `Failed` with `ParserNotEnabled`, and the job is `Done`
+
+#### Scenario: A DOCX file with a value that the worker does not enable
+
+- **GIVEN** a DOCX revision that holds `fast`, and a worker with `STRATA_PDF_PARSERS` set to `accurate`
+- **WHEN** the worker extracts it
+- **THEN** the revision is `Ready` with the text of the file
 
 ### Requirement: Each value selects one parser
 
