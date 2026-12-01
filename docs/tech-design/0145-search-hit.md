@@ -17,7 +17,7 @@ A person who searches wants to see each place where the words occur, and the wor
 
 Two new terms:
 
-- **Hit**: one location of a document whose text matches the query. A location is one page of a PDF, and later one sheet or one slide. A document with the word on five pages gives five hits.
+- **Hit**: one location of a document whose text matches the query. A location is one page of a PDF, one section of a DOCX or CSV file, one slide or one sheet (design 0102). A document with the word on five pages gives five hits.
 - **Snippet**: about 15 to 35 words of the text of a hit, around the best match. It is a list of **segments**. A segment is a piece of the text. A segment with `"match": true` is a word of the query.
 
 An example. Tenant `acme` has one PDF. Page 2 holds "bravo page two" and page 5 holds "the bravo team met on monday". An account of `acme` sends:
@@ -226,3 +226,4 @@ During implementation:
 
 - 2026-11-25: Created (#145, [diff](https://github.com/sravioli/strata/pull/147/files#diff-a07614c74e6373687e31502f0257ddf13d70ba3cb9986546550512ef36fe6948)).
 - 2026-11-29: Rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#165, [diff](https://github.com/sravioli/strata/pull/165/files#diff-a07614c74e6373687e31502f0257ddf13d70ba3cb9986546550512ef36fe6948)).
+- 2026-12-01: Added the location kinds of design 0102 (#102, [diff](https://github.com/sravioli/strata/pull/171/files#diff-a07614c74e6373687e31502f0257ddf13d70ba3cb9986546550512ef36fe6948)).

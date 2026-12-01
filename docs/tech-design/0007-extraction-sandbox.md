@@ -88,7 +88,7 @@ worker (trusted)                          extraction process (sandbox)
 ```
 
 1. The worker claims a `ProcessDocument` job and reads the file from the storage with its own credentials.
-2. The worker starts a new extraction process in the sandbox. It sends the bytes on standard input, and the declared content type as an argument.
+2. The worker starts a new extraction process in the sandbox. It sends the bytes on standard input, and two arguments: the value of `pdf_parser` and the CSV hint of design 0102.
 3. The extraction process detects the format from the bytes, parses the file and writes the text and the structure to standard output. Then it stops.
 4. The worker reads at most the output limit. It stops the process when a limit is reached.
 5. The worker checks the output (E6) and writes it in a tenant transaction.
@@ -131,9 +131,9 @@ Limits:
 | Format | Parser | Notes |
 |---|---|---|
 | PDF | Three parsers: the program `mutool` of MuPDF (`accurate`), PDFium through the crate `pdfium-render` (`fast`), and Apache PDFBox in a JRE (`robust`). The tenant selects one for each upload. | See "Parsers for PDF". |
-| DOCX, PPTX | The crates `zip` and `quick-xml`, with a small reader in `strata-extract` | Only the text and the headings, slides and tables. |
+| DOCX, PPTX | The crates `zip` and `quick-xml`, with a small reader in `strata-extract` | The text of the body, the tables, the headers, the footers, the notes and the comments. One block for each section of a DOCX file and each slide (design 0102). |
 | XLSX | The crate `calamine` | One block of text for each sheet. |
-| CSV | The crate `csv` | One block of text for each file. |
+| CSV | The crate `csv` | One block of text for each file. The CSV hint of design 0102 selects it for bytes that are text. |
 
 For DOCX and PPTX, the reader of archives counts the expanded bytes and stops at the limit, before the control group must stop the process. `calamine` reads an XLSX archive itself. Thus, before `calamine` opens an XLSX file, `strata-extract` adds the expanded sizes in the directory of the archive, and rejects the file above the limit. An archive whose directory gives false sizes reaches the memory limit, and gets `ExtractionMemory`.
 
@@ -154,7 +154,7 @@ Strata has three parsers for PDF, because no parser is best on each file. The be
 
 ### Output format
 
-The extraction process writes one JSON document. It holds the format, a list of blocks, and the count of pages or sheets. Each block has its text and its kind, for example a heading, a paragraph, a page, a sheet or a slide. The worker checks it:
+The extraction process writes one JSON document. It holds the format, a list of blocks, and the count of locations. Each block has its text and its kind. The kind is the location kind of the format: a page, a section, a slide or a sheet (design 0102). The worker checks it:
 
 - The output is valid JSON with the expected fields, and its size is below the limit.
 - Each text is valid UTF-8.
@@ -208,7 +208,7 @@ N/A. The sandbox and the parsers are outside the proved core: they are native co
 - An exploit of a parser reaches one file: the file that it reads. It cannot reach the database, the storage, the network or the files of a different revision (E1, E2).
 - An exploit can give false output for its own file, for example text that is not in the file. It cannot give output for a different file. The worker checks the form of the output (E6).
 - An exploit can try to escape the sandbox through a fault in the kernel. seccomp limits the system calls that it can use. This risk stays, and a separate container or virtual machine is the next step if it becomes too high.
-- The content type and the file name from the client are not trusted. The extraction process detects the format from the bytes.
+- The content type and the file name from the client are not trusted. The extraction process detects the format from the bytes. They give only the CSV hint of design 0102, which selects a reader for bytes that are text and never a parser for other bytes.
 - A zip bomb or a file that is slow to parse fails one revision, and the limits protect the worker.
 
 ### Data and migration
@@ -249,7 +249,7 @@ L0: unit tests cover the reader of each format, the check of the output, and the
 Implementation resolves these points:
 
 - The licence texts and the source offers of the parsers and of the JRE in the worker image.
-- A check of the licences of PDFium, `pdfium-render`, `calamine`, `zip`, `quick-xml` and `csv`.
+- A check of the licences of PDFium, `pdfium-render`, `calamine`, `zip`, `quick-xml`, `csv` and `cfb`.
 - A check that nsjail runs inside the container of the worker on the development system and in CI.
 - The list of system calls for seccomp.
 - The exact fields of the output format.
@@ -272,3 +272,4 @@ These questions belong to later designs:
 - 2026-11-21: Recorded the decision on TC-7-14 (#97, [diff](https://github.com/sravioli/strata/pull/97/files#diff-0404f6b543882a3ea9bb0a74987ca39bfd32de0718856cfbaf8e7c6f5188417b)).
 - 2026-11-29: Set the PDF parsers to MuPDF, PDFium and PDFBox, with the changes to the sandbox that MuPDF and PDFBox need. Also rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-0404f6b543882a3ea9bb0a74987ca39bfd32de0718856cfbaf8e7c6f5188417b)).
 - 2026-11-30: Added the class `ParserNotEnabled`, and filled the automated test of TC-7-11 (#161, [diff](https://github.com/sravioli/strata/pull/167/files#diff-0404f6b543882a3ea9bb0a74987ca39bfd32de0718856cfbaf8e7c6f5188417b)).
+- 2026-12-01: Added the locations and the text of DOCX, PPTX, XLSX and CSV, the CSV hint and the field `count` of design 0102 (#102, [diff](https://github.com/sravioli/strata/pull/171/files#diff-0404f6b543882a3ea9bb0a74987ca39bfd32de0718856cfbaf8e7c6f5188417b)).
