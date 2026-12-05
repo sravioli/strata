@@ -21,7 +21,7 @@ strata = { path = "../strata", features = ["testing"] }
 strata-extract = { path = "../strata-extract", features = ["fixtures"] }
 strata-core = { path = "../core" }
 strata-dev = { path = "../strata-dev" }
-clap = { version = "=4.6.9", features = ["derive"] }
+clap = { version = "=4.6.10", features = ["derive"] }
 base64 = "=0.23.1"
 axum = { version = "=0.8.9", default-features = false, features = [
   "http1",
