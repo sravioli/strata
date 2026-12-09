@@ -93,4 +93,4 @@ L0 tests cover the script. They check that a wrong hash stops the script, that a
 
 ## Changelog
 
-- 2026-12-09: Created (#193, [diff](PR_LINK)). See `docs/agents/decision-workflow.md`.
+- 2026-12-09: Created (#193, [diff](https://github.com/sravioli/strata/pull/194/files#diff-f2c28baecdfb4da3f25deb656e72e2f595bd0123be0028beea6fc108d9086872)). See `docs/agents/decision-workflow.md`.
