@@ -1,7 +1,7 @@
 - Issue: #193
-- Status: draft
+- Status: accepted
 - Start date: 2026-12-09
-- Decided by: (owner's name and date, filled in on the decision)
+- Decided by: sravioli, 2026-12-09
 
 # Pin MuPDF and build mutool from source
 
@@ -80,9 +80,9 @@ L0 tests cover the script. They check that a wrong hash stops the script. They c
 
 | ID | Level | Given, when, then | Decided by | Automated test |
 |---|---|---|---|---|
-| TC-193-01 | L0 | Given an archive whose SHA-256 is not the pin, when the script runs, then it exits with 1 and `DEST` does not change | | pending |
-| TC-193-02 | L0 | Given the pinned archive, when the script runs, then `DEST/mupdf/bin/mutool -v` prints version 1.28.7 | | pending |
-| TC-193-03 | L2 | Given a CI run, when the job of the parsers runs, then `mupdf-tools` is not installed and `mutool -v` prints 1.28.7 | | pending |
+| TC-193-01 | L0 | Given an archive whose SHA-256 is not the pin, when the script runs, then it exits with 1 and `DEST` does not change | sravioli, 2026-12-09 | pending |
+| TC-193-02 | L0 | Given the pinned archive, when the script runs, then `DEST/mupdf/bin/mutool -v` prints version 1.28.7 | sravioli, 2026-12-09 | pending |
+| TC-193-03 | L2 | Given a CI run, when the job of the parsers runs, then `mupdf-tools` is not installed and `mutool -v` prints 1.28.7 | sravioli, 2026-12-09 | pending |
 
 ## Unresolved questions
 
@@ -92,3 +92,4 @@ L0 tests cover the script. They check that a wrong hash stops the script. They c
 ## Changelog
 
 - 2026-12-09: Created (#193, [diff](https://github.com/sravioli/strata/pull/194/files#diff-f2c28baecdfb4da3f25deb656e72e2f595bd0123be0028beea6fc108d9086872)). See `docs/agents/decision-workflow.md`.
+- 2026-12-09: Accepted, with the parser jobs keeping the runner pin and the worker image change in #43 (#193, [diff](https://github.com/sravioli/strata/pull/194/files#diff-f2c28baecdfb4da3f25deb656e72e2f595bd0123be0028beea6fc108d9086872)). See `docs/agents/decision-workflow.md`.

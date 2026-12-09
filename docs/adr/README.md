@@ -19,5 +19,6 @@ The ADR numbers and the tech design numbers are different. A tech design has the
 | [0013](0013-browser-clients-exact-cors-origins.md) | Browser clients | [0065](../tech-design/0065-demo-frontend.md) | [#65](https://github.com/sravioli/strata/issues/65) |
 | [0014](0014-pdf-parser-values.md) | PDF parser values | [0161](../tech-design/0161-pdf-parser-configuration.md) | [#161](https://github.com/sravioli/strata/issues/161) |
 | [0015](0015-office-csv-locations-and-hint.md) | Office and CSV locations | [0102](../tech-design/0102-office-and-csv-extraction.md) | [#102](https://github.com/sravioli/strata/issues/102) |
+| [0016](0016-pinned-mupdf-source.md) | Pinned MuPDF source build | [0193](../tech-design/193-pin-mupdf-source.md) | [#193](https://github.com/sravioli/strata/issues/193) |
 
 Copy [0000-template.md](0000-template.md) for a new ADR, and add a row here in the same pull request.
