@@ -196,7 +196,7 @@ The worker SHALL read the object of the revision from the storage with its crede
 #### Scenario: A folder of a parser that is missing
 
 - **GIVEN** `STRATA_PDF_PARSERS` set to `accurate,fast,robust`
-- **WHEN** `strata worker` starts with no `STRATA_INPUT_DIR`, `STRATA_PDFIUM`, `STRATA_JRE` or `STRATA_PDFBOX`, or with a folder that does not exist
+- **WHEN** `strata worker` starts with no `STRATA_INPUT_DIR`, `STRATA_MUTOOL`, `STRATA_PDFIUM`, `STRATA_JRE` or `STRATA_PDFBOX`, or with a folder that does not exist
 - **THEN** it stops with an error that names the variable
 
 #### Scenario: An input folder that other users can read
@@ -207,7 +207,7 @@ The worker SHALL read the object of the revision from the storage with its crede
 #### Scenario: No folder of a parser that is not enabled
 
 - **GIVEN** `STRATA_PDF_PARSERS` set to `accurate`
-- **WHEN** `strata worker` starts with `STRATA_INPUT_DIR` and with no `STRATA_PDFIUM`, `STRATA_JRE` or `STRATA_PDFBOX`
+- **WHEN** `strata worker` starts with `STRATA_INPUT_DIR` and `STRATA_MUTOOL`, and with no `STRATA_PDFIUM`, `STRATA_JRE` or `STRATA_PDFBOX`
 - **THEN** it starts
 
 ### Requirement: A job carries the trace context of its request
@@ -225,10 +225,16 @@ The worker SHALL read the object of the revision from the storage with its crede
 
 ### Requirement: The settings of the parsers
 
-`strata worker` SHALL read one folder for each enabled parser. `STRATA_INPUT_DIR` SHALL hold the file of each run of `accurate`. It SHALL exist, belong to the user of the worker, and give no right to the group or to other users. The worker SHALL NOT create it. `STRATA_PDFIUM` SHALL hold `libpdfium.so` for `fast`. `STRATA_JRE` SHALL hold the JRE for `robust`. `STRATA_PDFBOX` SHALL hold the PDFBox jar and the class of Strata for `robust`.
+`strata worker` SHALL read one folder for each enabled parser. `STRATA_INPUT_DIR` SHALL hold the file of each run of `accurate`. It SHALL exist, belong to the user of the worker, and give no right to the group or to other users. The worker SHALL NOT create it. `STRATA_MUTOOL` SHALL hold the `mutool` of `accurate`. `STRATA_PDFIUM` SHALL hold `libpdfium.so` for `fast`. `STRATA_JRE` SHALL hold the JRE for `robust`. `STRATA_PDFBOX` SHALL hold the PDFBox jar and the class of Strata for `robust`.
 
 #### Scenario: The folders in the sandbox
 
 - **GIVEN** a worker with `STRATA_PDF_PARSERS` set to `accurate,fast,robust` and each folder set
 - **WHEN** it extracts one PDF with each value
 - **THEN** each revision is `Ready`
+
+#### Scenario: The pinned mutool in the sandbox
+
+- **GIVEN** a worker with `STRATA_PDF_PARSERS` set to `accurate` and `STRATA_MUTOOL` set to the pinned build
+- **WHEN** it extracts one PDF with `accurate`
+- **THEN** the sandbox runs the pinned build, mounted at `/usr/bin/mutool`, and the revision is `Ready`
