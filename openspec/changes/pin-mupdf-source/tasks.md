@@ -15,7 +15,7 @@
 
 - [x] 3.1 Add the target `$(TOOLS)/mupdf/bin/mutool` and make `setup` depend on it. Verify `make setup` builds the binary once and a second run does nothing.
 - [x] 3.2 Replace the `command -v mutool` test in `setup` with a run of `mutool -v`. Verify that a binary that cannot load a library makes `make setup` stop and name the path.
-- [ ] 3.3 Point the L0 tests of `strata-extract` and the `make rust` and `make l1` targets at `.tools/mupdf/bin/mutool`. Keep `MUTOOL` as `/usr/bin/mutool` inside the sandbox, and mount the build of `STRATA_MUTOOL` there. Verify `make l1` passes the six `accurate` tests.
+- [x] 3.3 Point the L0 tests of `strata-extract` and the `make rust` and `make l1` targets at `.tools/mupdf/bin/mutool`. Keep `MUTOOL` as `/usr/bin/mutool` inside the sandbox, and mount the build of `STRATA_MUTOOL` there. Verify `make l1` passes the six `accurate` tests.
 
 ## 4. CI
 
@@ -30,7 +30,7 @@
 
 ## 6. Integration
 
-- [ ] 6.1 Run `make setup` from a clean `.tools/` on this host and verify `.tools/mupdf/bin/mutool -v` prints 1.28.7 and `make l1` passes.
+- [x] 6.1 Run `make setup` from a clean `.tools/` on this host and verify `.tools/mupdf/bin/mutool -v` prints 1.28.7 and `make l1` passes.
 - [x] 6.2 Run `openspec validate pin-mupdf-source --strict` and verify it reports no errors.
 
 ## Workflow follow-up
