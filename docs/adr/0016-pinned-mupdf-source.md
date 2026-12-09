@@ -10,7 +10,7 @@ tech-design: docs/tech-design/193-pin-mupdf-source.md
 
 ## Context and Problem Statement
 
-`accurate` runs `mutool` (0161). Tests and CI took `mutool` from the system package, and a host library change stopped it from starting, so every PDF failed as `Crash` (#193). The design of #193 is the source of the decision.
+`accurate` runs `mutool` (0161). Tests and CI took `mutool` from the system package. A host library change stopped it from starting. Every PDF then failed as `Crash` (#193). The design of #193 is the source of the decision.
 
 ## Considered Options
 
@@ -20,7 +20,7 @@ tech-design: docs/tech-design/193-pin-mupdf-source.md
 
 ## Decision Outcome
 
-Chosen option: "Pin MuPDF 1.28.7 as a source archive and build `mutool` into `.tools/`", because each host and CI run the same binary, and the archive is checked by its SHA-256 before the build.
+Chosen option: "Pin MuPDF 1.28.7 as a source archive and build `mutool` into `.tools/`". It is chosen because each host and CI run the same binary. The archive is checked by its SHA-256 before the build.
 
 ### Consequences
 
