@@ -76,7 +76,7 @@ N/A. No schema or stored data changes. A revision that the worker extracts again
 
 ## Test cases
 
-L0 tests cover the script. They check that a wrong hash stops the script, that a source without the pin stops it, and that a build gives a binary that prints its version. The tests use a local copy of the archive. They do not download MuPDF.
+L0 tests cover the script. They check that a wrong hash stops the script. They check that a missing pin stops it. They check that a build gives a binary that prints its version. The tests use a local copy of the archive and do not download MuPDF.
 
 | ID | Level | Given, when, then | Decided by | Automated test |
 |---|---|---|---|---|
