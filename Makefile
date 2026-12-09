@@ -13,6 +13,7 @@ LINTERS := .github/linters
 BIN := $(TOOLS)/bin
 AENEAS := $(TOOLS)/aeneas
 PDFBOX_CLASS := $(TOOLS)/pdfbox/classes/PdfboxText.class
+MUTOOL := $(TOOLS)/mupdf/bin/mutool
 export PATH := $(BIN):$(AENEAS):$(TOOLS)/venv/bin:$(TOOLS)/npm/node_modules/.bin:$(PATH)
 
 # The range of `make commits`. CI sets it to the commits of the pull request.
@@ -29,9 +30,10 @@ export COMPOSE
 check: lint prose test-cases rust
 
 # Toolchains that manage themselves stay out of .tools/: setup only checks for them.
-setup: tools $(BIN)/cargo-llvm-cov $(BIN)/cargo-deny $(BIN)/cog $(BIN)/betterleaks $(BIN)/nsjail $(AENEAS)/charon $(PDFBOX_CLASS)
+setup: tools $(BIN)/cargo-llvm-cov $(BIN)/cargo-deny $(BIN)/cog $(BIN)/betterleaks $(BIN)/nsjail $(MUTOOL) $(AENEAS)/charon $(PDFBOX_CLASS)
+	@$(MUTOOL) -v >/dev/null || { echo "fail: $(MUTOOL) does not run; delete it and run make setup again" >&2; exit 1; }
 	@for c in cargo rustup; do command -v $$c >/dev/null || { echo "missing: $$c (make check needs it)" >&2; exit 1; }; done
-	@for t in verify:lake l1:$(firstword $(COMPOSE)) rust:mutool sql:psql; do command -v $${t#*:} >/dev/null || echo "warning: no $${t#*:}, so make $${t%%:*} cannot run"; done
+	@for t in verify:lake l1:$(firstword $(COMPOSE)) sql:psql; do command -v $${t#*:} >/dev/null || echo "warning: no $${t#*:}, so make $${t%%:*} cannot run"; done
 	@echo "setup ok"
 
 # The pinned lint and SQL tools (hashes in $(REQ)). Reinstalls when a pin changes.
@@ -51,6 +53,10 @@ $(BIN)/nsjail: $(REQ)/tools.env scripts/install-nsjail.sh
 	@for c in g++ make pkg-config bison flex protoc; do command -v $$c >/dev/null || echo "warning: no $$c, so the build of nsjail can fail" >&2; done
 	@pkg-config --exists protobuf libnl-route-3.0 || echo "warning: no protobuf or libnl-route-3.0 headers, so the build of nsjail can fail" >&2
 	scripts/install-nsjail.sh $(BIN)
+
+# mutool of `accurate`: a build of the pinned MuPDF archive (tech design 193), not a system package.
+$(MUTOOL): $(REQ)/tools.env scripts/install-mupdf.sh
+	scripts/install-mupdf.sh $(TOOLS)
 
 # The pinned PDF parsers of tech design 0161: the JRE, the JDK of the build, PDFBox and PDFium.
 $(TOOLS)/jre/bin/java: $(REQ)/tools.env scripts/install-parsers.sh
@@ -87,7 +93,7 @@ prose:
 	  | xargs -r python3 .agents/skills/asd-ste100/scripts/ste-lint.py
 
 # L0, with the doc tests. The coverage floor of CONSTRAINTS.md runs in l1, over L0 and L1.
-rust:
+rust: $(MUTOOL)
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 	cargo test --workspace --locked
@@ -121,10 +127,11 @@ test-cases:
 # The folders of the parsers (0161, make setup installs them). The input folder of accurate has
 # mode 0700.
 l1: export STRATA_INPUT_DIR := $(CURDIR)/.strata-dev/l1-input
+l1: export STRATA_MUTOOL := $(MUTOOL)
 l1: export STRATA_PDFIUM := $(TOOLS)/pdfium
 l1: export STRATA_JRE := $(TOOLS)/jre
 l1: export STRATA_PDFBOX := $(TOOLS)/pdfbox
-l1: $(BIN)/cargo-llvm-cov $(BIN)/nsjail
+l1: $(BIN)/cargo-llvm-cov $(BIN)/nsjail $(MUTOOL)
 	$(COMPOSE) up -d --wait
 	scripts/dev-services-smoke.sh
 	mkdir -p "$$STRATA_INPUT_DIR" && chmod 700 "$$STRATA_INPUT_DIR"
@@ -133,7 +140,7 @@ l1: $(BIN)/cargo-llvm-cov $(BIN)/nsjail
 
 # L2: the tests of crates/strata-tests/tests/l2.rs over HTTP, against the processes of make dev.
 # The processes stop after the tests, also when a test fails.
-l2: $(BIN)/nsjail
+l2: $(BIN)/nsjail $(MUTOOL)
 	scripts/dev.sh --background
 	status=0; cargo test --locked -p strata-tests --features l2 --test l2 || status=$$?; \
 	  scripts/dev.sh --stop; \

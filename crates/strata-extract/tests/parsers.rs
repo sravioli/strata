@@ -1,6 +1,6 @@
 //! L0 tests of `strata-extract` with the real parsers, outside the sandbox (tech design 0161):
-//! `mutool` of the system, and the JRE, PDFBox and PDFium of `.tools/` (`make setup`). The test
-//! files are in `crates/strata-tests/fixtures/`.
+//! the `mutool`, JRE, PDFBox and PDFium of `.tools/` (`make setup`). The test files are in
+//! `crates/strata-tests/fixtures/`.
 
 use strata_extract::{Exit, Paths, PdfParser, run};
 
@@ -14,7 +14,7 @@ fn fixture(name: &str) -> String {
 fn extract(parser: PdfParser, name: &str) -> (Exit, Vec<u8>) {
     let tools = format!("{}/../../.tools", env!("CARGO_MANIFEST_DIR"));
     let paths = Paths {
-        mutool: strata_extract::MUTOOL.into(),
+        mutool: format!("{tools}/mupdf/bin/mutool"),
         input: fixture(name),
         pdfium: format!("{tools}/pdfium"),
         jre: format!("{tools}/jre"),

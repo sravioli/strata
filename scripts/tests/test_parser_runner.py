@@ -28,6 +28,12 @@ class ParserRunner(unittest.TestCase):
         """Scenario "No Poppler in CI" (spec dev-services)."""
         self.assertNotIn("poppler-utils", CI.read_text())
 
+    def test_no_step_installs_mupdf(self):
+        """TC-193-03: no job installs `mupdf-tools`; the parser jobs build the pinned mutool."""
+        text = CI.read_text()
+        self.assertNotIn("mupdf-tools", text)
+        self.assertEqual(text.count('make "$PWD/.tools/mupdf/bin/mutool"'), len(PARSER_JOBS))
+
     def test_the_parse_finds_a_runner_that_moves(self):
         text = "jobs:\n  rust:\n    needs: x\n    runs-on: ubuntu-latest\n    steps: []\n"
         self.assertEqual(runner_of("rust", text), "ubuntu-latest")

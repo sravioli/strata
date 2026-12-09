@@ -322,6 +322,10 @@ pub fn parser_vars() -> Vec<(&'static str, String)> {
     let folder = |name: &str, default: String| std::env::var(name).unwrap_or(default);
     vec![
         (INPUT_DIR, input_dir().display().to_string()),
+        (
+            MUTOOL_PATH,
+            folder(MUTOOL_PATH, format!("{tools}/mupdf/bin/mutool")),
+        ),
         (PDFIUM, folder(PDFIUM, format!("{tools}/pdfium"))),
         (JRE, folder(JRE, format!("{tools}/jre"))),
         (PDFBOX, folder(PDFBOX, format!("{tools}/pdfbox"))),
