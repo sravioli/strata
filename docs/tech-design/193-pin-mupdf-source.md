@@ -26,14 +26,14 @@ The pinned version is MuPDF 1.28.7. The benchmark of #164 used this version. The
 - `make setup` stops when `mutool -v` does not run. The message names the binary and the path.
 - The build does not need a library of the system, except the tools of a C build: `make`, a C compiler and `pkg-config`. The build uses the third-party libraries in the archive.
 - CI runs the same build. The job that installs `mupdf-tools` with apt is removed.
-- The worker image holds the built `mutool`. The sandbox mounts it at `/usr/bin/mutool`, as now (0007).
+- The worker image holds the built `mutool`. The sandbox mounts the pinned build from `STRATA_MUTOOL` at `/usr/bin/mutool` inside the jail (0007).
 - The build runs once for each change of the pin. Its run time is not measured yet.
 
 ## Proposed design
 
-A new script `scripts/install-mupdf.sh DEST` does the work, in the form of `scripts/install-nsjail.sh`. It reads the URL and the SHA-256 of MuPDF from `.github/requirements/tools.env`. It downloads the archive to a new temporary folder, checks the SHA-256, and unpacks the archive. It runs `make build=release` in the folder of the source. It copies `build/release/mutool` to `DEST/mupdf/bin/mutool`. It removes the temporary folder.
+A new script `scripts/install-mupdf.sh DEST` does the work, in the form of `scripts/install-nsjail.sh`. It reads the URL and the SHA-256 of MuPDF from `.github/requirements/tools.env`. It downloads the archive to a new temporary folder, checks the SHA-256, and unpacks the archive. It runs `make build=release USE_SYSTEM_LIBS=no HAVE_LIBCRYPTO=no` in the folder of the source. It copies `build/release/mutool` to `DEST/mupdf/bin/mutool`. It removes the temporary folder.
 
-The Makefile adds the target `$(TOOLS)/mupdf/bin/mutool`. It depends on the pins file and on the script. `make setup` depends on this target. The warning for a missing `mutool` in `make setup` runs the binary and fails when it does not run. The L0 tests of `strata-extract` take the path of `mutool` from `.tools/mupdf/bin/mutool`. The constant `MUTOOL` keeps the path of the sandbox, `/usr/bin/mutool`.
+The Makefile adds the target `$(TOOLS)/mupdf/bin/mutool`. It depends on the pins file and on the script. `make setup` depends on this target. The warning for a missing `mutool` in `make setup` runs the binary and fails when it does not run. The L0 tests of `strata-extract` take the path of `mutool` from `.tools/mupdf/bin/mutool`. The constant `MUTOOL` keeps the path inside the sandbox, `/usr/bin/mutool`. The worker reads the host path of the pinned build from `STRATA_MUTOOL`, and `make l1` sets it to `.tools/mupdf/bin/mutool`. Without the mount, the sandbox would run the system `mutool`.
 
 CI removes `mupdf-tools` from the apt lines. The jobs cache `.tools/mupdf/` by the pin. The job runs `make setup` or the target, then `mutool -v`. The parser jobs keep the runner pin `ubuntu-26.04`.
 
@@ -62,7 +62,7 @@ Observability: `make setup` prints the version of `mutool`. No new metric is nee
 
 ### Security and tenant isolation
 
-The install script verifies the source archive before it builds it. A changed archive stops the build. The sandbox runs the same program as now. No new input is untrusted.
+The install script verifies the source archive before it builds it. A changed archive stops the build. The sandbox runs the pinned build. The worker reads its path from `STRATA_MUTOOL`, which is an operator setting. No new input is untrusted.
 
 ### Data and migration
 
@@ -86,10 +86,11 @@ L0 tests cover the script. They check that a wrong hash stops the script. They c
 
 ## Unresolved questions
 
-- Does `make build=release` on this host give a `mutool` that runs without any system library of cmark or of MuPDF? The build was not run for this design. The implementation checks this with `ldd` before the design is accepted.
-- Does the build need a switch to use the libraries in the archive, and which one? The implementation checks the build log.
+None. The build needs `USE_SYSTEM_LIBS=no HAVE_LIBCRYPTO=no`. Without them, `mutool` links libcrypto, zlib, brotli and zstd of the host. With them, `ldd` shows only libc and libm.
 
 ## Changelog
 
+- 2026-12-09: The build switches are `USE_SYSTEM_LIBS=no HAVE_LIBCRYPTO=no` (#193, PR to follow).
+- 2026-12-09: The sandbox mounts the pinned build from `STRATA_MUTOOL`, not the system `mutool`. The worker reads the new setting. The design had named only the path inside the sandbox (#193, PR to follow).
 - 2026-12-09: Created (#193, [diff](https://github.com/sravioli/strata/pull/194/files#diff-f2c28baecdfb4da3f25deb656e72e2f595bd0123be0028beea6fc108d9086872)). See `docs/agents/decision-workflow.md`.
 - 2026-12-09: Accepted, with the parser jobs keeping the runner pin and the worker image change in #43 (#193, [diff](https://github.com/sravioli/strata/pull/194/files#diff-f2c28baecdfb4da3f25deb656e72e2f595bd0123be0028beea6fc108d9086872)). See `docs/agents/decision-workflow.md`.

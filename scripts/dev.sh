@@ -8,7 +8,7 @@
 #   scripts/dev.sh --background  return when the API answers. The logs go to .strata-dev/*.log.
 #   scripts/dev.sh --stop        stop the processes of an earlier run with --background.
 # Needs Linux, the services of compose.yaml, nsjail in .tools/bin and the parsers in .tools (make
-# dev builds and installs them), and `mutool` (`mupdf-tools`).
+# dev builds and installs them), and `mutool` (built by `make setup`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -99,7 +99,8 @@ input="$PWD/$state/input"
 mkdir -p "$input" && chmod 700 "$input"
 start worker env STRATA_DATABASE_URL="$(db strata_worker 6432)" \
   STRATA_NSJAIL="$PWD/.tools/bin/nsjail" STRATA_EXTRACT="$PWD/$bin/strata-extract" \
-  STRATA_INPUT_DIR="$input" STRATA_PDFIUM="$PWD/.tools/pdfium" STRATA_JRE="$PWD/.tools/jre" \
+  STRATA_INPUT_DIR="$input" STRATA_MUTOOL="$PWD/.tools/mupdf/bin/mutool" \
+  STRATA_PDFIUM="$PWD/.tools/pdfium" STRATA_JRE="$PWD/.tools/jre" \
   STRATA_PDFBOX="$PWD/.tools/pdfbox" scripts/in-cgroup.sh $bin/strata worker
 
 # Any HTTP answer means that the API listens.

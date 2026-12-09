@@ -27,8 +27,8 @@ pub use delimited::csv_hint;
 pub const MAX_INPUT: u64 = 100 * 1024 * 1024;
 /// The output limit of 0007. The worker also stops the process at this limit.
 pub const MAX_OUTPUT: u64 = 50 * 1024 * 1024;
-/// `mutool` of the system (`mupdf-tools`), in the read-only file system of the sandbox. The image
-/// of the worker pins it (#43).
+/// The path of `mutool` inside the sandbox. The worker mounts the pinned build of `STRATA_MUTOOL`
+/// here (tech design 193).
 pub const MUTOOL: &str = "/usr/bin/mutool";
 /// The flags of the JVM of `robust` (0161).
 pub const JVM_FLAGS: [&str; 8] = [

@@ -20,6 +20,8 @@ pub const EXTRACT: &str = "STRATA_EXTRACT";
 pub const CGROUP: &str = "STRATA_CGROUP";
 /// The folder of the file of each run of `accurate` (0161). Only the worker can read it.
 pub const INPUT_DIR: &str = "STRATA_INPUT_DIR";
+/// The `mutool` of `accurate`: the pinned build (tech design 193). The sandbox mounts it at `/usr/bin/mutool`.
+pub const MUTOOL_PATH: &str = "STRATA_MUTOOL";
 /// The folder of `libpdfium.so` of `fast`.
 pub const PDFIUM: &str = "STRATA_PDFIUM";
 /// The folder of the JRE of `robust`.
@@ -96,6 +98,7 @@ pub struct Sandbox {
     limits: Limits,
     /// The folders of the enabled parsers. A parser that is not enabled has none.
     input_dir: Option<PathBuf>,
+    mutool: Option<PathBuf>,
     pdfium: Option<PathBuf>,
     jre: Option<PathBuf>,
     pdfbox: Option<PathBuf>,
@@ -136,6 +139,7 @@ impl Sandbox {
         if let Some(dir) = &input_dir {
             private_dir(dir).map_err(|e| format!("{INPUT_DIR}: {}: {e}", dir.display()))?;
         }
+        let mutool = folder(PdfParser::Accurate, MUTOOL_PATH)?;
         let pdfium = folder(PdfParser::Fast, PDFIUM)?;
         let (jre, pdfbox) = (
             folder(PdfParser::Robust, JRE)?,
@@ -158,6 +162,7 @@ impl Sandbox {
             cgroup,
             limits,
             input_dir,
+            mutool,
             pdfium,
             jre,
             pdfbox,
@@ -245,7 +250,10 @@ impl Sandbox {
         };
         let mounts = match parser {
             _ if !pdf => vec![],
-            PdfParser::Accurate => vec![MUTOOL.into(), mount(input?, "/in.pdf")],
+            PdfParser::Accurate => vec![
+                mount(self.mutool.as_deref()?, MUTOOL),
+                mount(input?, "/in.pdf"),
+            ],
             PdfParser::Fast => vec![mount(self.pdfium.as_deref()?, "/pdfium")],
             PdfParser::Robust => vec![
                 mount(self.jre.as_deref()?, "/jre"),
@@ -576,11 +584,12 @@ mod tests {
         ];
         let all = [
             (INPUT_DIR, ok.clone()),
+            (MUTOOL_PATH, here.clone()),
             (PDFIUM, here.clone()),
             (JRE, here.clone()),
             (PDFBOX, here.clone()),
         ];
-        for name in [INPUT_DIR, PDFIUM, JRE, PDFBOX] {
+        for name in [INPUT_DIR, MUTOOL_PATH, PDFIUM, JRE, PDFBOX] {
             for value in [None, Some("/nonexistent/folder".to_string())] {
                 let mut v = base.clone();
                 v.extend(all.iter().filter(|(n, _)| *n != name).cloned());
@@ -607,6 +616,7 @@ mod tests {
         // Only accurate: no other folder is read, so the error is the cgroup.
         let mut v = base.clone();
         v.push((INPUT_DIR, ok));
+        v.push((MUTOOL_PATH, here.clone()));
         let e = Sandbox::from_vars(vars(&v), LIMITS, &[PdfParser::Accurate])
             .err()
             .unwrap();
@@ -621,6 +631,7 @@ mod tests {
             cgroup: "/c".into(),
             limits: LIMITS,
             input_dir: Some("/i".into()),
+            mutool: Some("/m".into()),
             pdfium: Some("/p".into()),
             jre: Some("/j".into()),
             pdfbox: Some("/b".into()),
@@ -658,7 +669,7 @@ mod tests {
                 &accurate,
                 &[
                     "--cgroup_pids_max 2",
-                    "--bindmount_ro /usr/bin/mutool",
+                    "--bindmount_ro /m:/usr/bin/mutool",
                     "--bindmount_ro /i/run-1:/in.pdf",
                     "-- /strata-extract accurate",
                 ][..],
@@ -694,6 +705,7 @@ mod tests {
         // A parser with no folder gets no arguments.
         let none = Sandbox {
             pdfium: None,
+            mutool: None,
             ..test_sandbox()
         };
         assert!(
