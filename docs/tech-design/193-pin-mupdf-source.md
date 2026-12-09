@@ -35,9 +35,9 @@ A new script `scripts/install-mupdf.sh DEST` does the work, in the form of `scri
 
 The Makefile adds the target `$(TOOLS)/mupdf/bin/mutool`. It depends on the pins file and on the script. `make setup` depends on this target. The warning for a missing `mutool` in `make setup` runs the binary and fails when it does not run. The L0 tests of `strata-extract` take the path of `mutool` from `.tools/mupdf/bin/mutool`. The constant `MUTOOL` keeps the path of the sandbox, `/usr/bin/mutool`.
 
-CI removes `mupdf-tools` from the apt lines. The jobs cache `.tools/mupdf/` by the pin. The job runs `make setup` or the target, then `mutool -v`. The runner pin `ubuntu-26.04` stays for the other parsers until a later design decides it.
+CI removes `mupdf-tools` from the apt lines. The jobs cache `.tools/mupdf/` by the pin. The job runs `make setup` or the target, then `mutool -v`. The parser jobs keep the runner pin `ubuntu-26.04`.
 
-The worker image gets the same binary. The build of the image copies `DEST/mupdf/bin/mutool`, so the image holds the binary that the tests run.
+The worker image gets the same binary. The build of the image copies `DEST/mupdf/bin/mutool`, so the image holds the binary that the tests run. The change to the worker image is part of #43.
 
 ## Alternatives considered
 
@@ -88,8 +88,6 @@ L0 tests cover the script. They check that a wrong hash stops the script. They c
 
 - Does `make build=release` on this host give a `mutool` that runs without any system library of cmark or of MuPDF? The build was not run for this design. The implementation checks this with `ldd` before the design is accepted.
 - Does the build need a switch to use the libraries in the archive, and which one? The implementation checks the build log.
-- Does the runner pin `ubuntu-26.04` stay for the other parsers? This design keeps it.
-- Which pull request or issue owns the change of the worker image? This design names #105 for the licence material only.
 
 ## Changelog
 
