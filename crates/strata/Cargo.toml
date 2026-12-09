@@ -29,7 +29,7 @@ refinery = { version = "=0.10.0", default-features = false, features = [
   "tokio-postgres",
 ] }
 http-body-util = "=0.1.5"
-hyper = "=1.12.0"
+hyper = "=1.13.0"
 hyper-rustls = { version = "=0.27.10", default-features = false, features = [
   "http1",
   "native-tokio",
