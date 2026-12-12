@@ -41,7 +41,7 @@ tokio = { version = "=1.54.1", features = [
   "net",
   "io-util",
 ] }
-tokio-postgres = { version = "=0.7.18", features = ["with-uuid-1"] }
+tokio-postgres = { version = "=0.7.19", features = ["with-uuid-1"] }
 tower = { version = "=0.5.3", features = ["util"] }
 tracing = "=0.1.44"
 tracing-subscriber = "=0.3.23"
