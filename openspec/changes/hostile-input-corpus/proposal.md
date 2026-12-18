@@ -10,6 +10,7 @@ Tech design 0007 puts each parse in a sandbox with hard limits, and gives a clas
 - A generator, `scripts/hostile-corpus.py`, in Python 3 with the standard library only. It builds each file from its recipe into `target/hostile-corpus/`, with the same bytes on each run. Its L0 tests go in `scripts/tests/`.
 - A check, the test target `corpus` of `strata-tests` with `required-features = ["corpus"]`. For each entry, and for each PDF parser on a PDF entry, it runs `strata-extract` in the sandbox through `Sandbox::run` and `extraction::outcome`, the code that the worker calls. It compares the class with the expected result.
 - The DOCX and PPTX reader gives `MalformedFile` to an XML part with a DTD. Today the reader ignores a DTD, and gives `MalformedFile` only when the text refers to an entity of the DTD.
+- A full heap of the JVM of `robust` gets `ExtractionMemory`, not `ExtractionCrash`, with the new exit code 15 of `strata-extract`. The corpus found this case. This change amends 0161 in place for it.
 - `make corpus` runs the generator, then the check. A new CI job `corpus` runs `make corpus` when the new path filter `extract` matches. `ci-ok` needs the job.
 - `docs/agents/testing.md` gets the command of the corpus.
 
@@ -31,6 +32,7 @@ The L1 command of 0048 needs no change. `make l1` already gives `--features stra
 ### Modified Capabilities
 
 - `document-formats`: the DOCX and PPTX reader gives `MalformedFile` to an XML part with a DTD.
+- `extraction-sandbox`: a full heap of the JVM of `robust` gives `ExtractionMemory`.
 
 ## Impact
 

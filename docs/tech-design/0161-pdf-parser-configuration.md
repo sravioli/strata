@@ -96,7 +96,7 @@ PDFBox (`robust`):
 - The JRE finds its libraries through `$ORIGIN`, and glibc resolves `$ORIGIN` through `/proc/self/exe`. Thus the run gets one fixed variable: `LD_LIBRARY_PATH=/jre/lib:/jre/lib/server`. No variable of the worker passes to the process.
 - With no `/proc`, the JVM cannot read its control group. It then sizes its heap from the memory of the machine. Thus the run gives fixed JVM flags: `-Xmx640m -Xss1m -XX:+UseSerialGC -XX:CICompilerCount=2 -XX:ReservedCodeCacheSize=64m -XX:-UsePerfData -Xlog:disable -Xlog:all=off`. The log flags stop the JVM from writing warnings into the text.
 
-The memory limit (1 GB) stays for each parser. The heap of 640 MB and the code cache stay below it.
+The memory limit (1 GB) stays for each parser. The heap of 640 MB and the code cache stay below it. When the heap is full, the class of Strata exits with its own code, and the result is `ExtractionMemory`, as for the memory limit. A full heap is not a crash, so the job does not retry.
 
 ### Text
 
@@ -203,3 +203,4 @@ L0 covers each step of `clean`. A soft hyphen at the end of a line joins the wor
 - 2026-11-29: Created (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).
 - 2026-11-30: Added `ParserNotEnabled`, the folders of the parsers, the JRE and the JDK, the start with no value, and the soft hyphen of PDFium. Filled the automated tests (#161, [diff](https://github.com/sravioli/strata/pull/167/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).
 - 2026-12-01: Checked the value only for a PDF, and filled the automated test of TC-161-07 (#102, [diff](https://github.com/sravioli/strata/pull/172/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).
+- 2026-12-18: Gave `ExtractionMemory` to a full heap of the JVM of `robust`, in place of `ExtractionCrash` (#48, [diff](https://github.com/sravioli/strata/pull/208/files#diff-595219b75b171a213b88531de6c8df42fd6ed5a7fc258e401ba7204b9e84fcc6)).

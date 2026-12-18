@@ -80,6 +80,8 @@ pub fn walk(r: impl Read, mut f: impl FnMut(Ev<'_>) -> Result<(), Exit>) -> Resu
     loop {
         let event = reader.read_event_into(&mut buf).map_err(|e| xml_exit(&e))?;
         match &event {
+            // Office parts need no DTD, and a DTD can expand its entities (0048).
+            Event::DocType(_) => return Err(Exit::MalformedFile),
             Event::Start(e) if e.local_name().as_ref() == "Fallback" => fallback += 1,
             Event::End(e) if e.local_name().as_ref() == "Fallback" => {
                 fallback = fallback.saturating_sub(1);
@@ -146,6 +148,12 @@ mod tests {
     fn xml_that_is_not_well_formed_is_malformed() {
         assert_eq!(texts("<a><b></a>"), Err(Exit::MalformedFile));
         assert_eq!(texts("<a>&custom;</a>"), Err(Exit::MalformedFile));
+    }
+
+    #[test]
+    fn a_dtd_is_malformed_with_no_reference_to_its_entities() {
+        let dtd = r#"<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x "y">]><a>text</a>"#;
+        assert_eq!(texts(dtd), Err(Exit::MalformedFile));
     }
 
     #[test]

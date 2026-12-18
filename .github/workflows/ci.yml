@@ -24,6 +24,7 @@ jobs:
       sql: ${{ steps.f.outputs.sql }}
       proofs: ${{ steps.f.outputs.proofs }}
       web: ${{ steps.f.outputs.web }}
+      extract: ${{ steps.f.outputs.extract }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -82,6 +83,25 @@ jobs:
               - 'docs/tech-design/**'
               - 'toolchain.env'
               - 'Cargo.lock'
+              - '.github/workflows/ci.yml'
+              - 'Makefile'
+            # The hostile-input corpus (tech design 0048): extraction, its sandbox, its parsers.
+            extract:
+              - 'crates/strata-extract/**'
+              - 'Cargo.lock'
+              - 'crates/strata/src/sandbox.rs'
+              - 'crates/strata/src/extraction.rs'
+              - 'crates/strata-tests/tests/corpus.rs'
+              - 'crates/strata-tests/tests/common/**'
+              - 'crates/strata-tests/corpus/**'
+              - 'scripts/hostile-corpus.py'
+              - 'scripts/in-cgroup.sh'
+              - 'scripts/install-parsers.sh'
+              - 'scripts/install-mupdf.sh'
+              - 'scripts/install-nsjail.sh'
+              - 'scripts/ci-nsjail-userns.sh'
+              - '.github/requirements/tools.env'
+              - 'java/**'
               - '.github/workflows/ci.yml'
               - 'Makefile'
 
@@ -143,7 +163,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca  # stable branch, 2026-11
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master, 2026-12-10
         with:
           toolchain: stable
           components: rustfmt, clippy
@@ -218,7 +238,7 @@ jobs:
           . ./toolchain.env
           echo "charon-rust=$CHARON_RUST" >> "$GITHUB_OUTPUT"
       # Charon needs its pinned nightly with the compiler libraries. The crates still build on stable.
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca  # stable branch, 2026-11
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master, 2026-12-10
         with:
           toolchain: ${{ steps.pins.outputs.charon-rust }}
           components: rustc-dev, llvm-tools, rust-src
@@ -274,7 +294,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca  # stable branch, 2026-11
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master, 2026-12-10
         with:
           toolchain: stable
           components: llvm-tools-preview
@@ -315,6 +335,54 @@ jobs:
           echo $$ | sudo tee /sys/fs/cgroup/strata/main/cgroup.procs >/dev/null
           CGROUP_ROOT=/sys/fs/cgroup/strata make l1
 
+  # The hostile-input corpus (tech design 0048): each generated file in the sandbox, with the
+  # parsers, nsjail and the delegated cgroup of l1, and no service. On each pull request and each
+  # push to main that changes extraction (filter extract). ci-ok needs it.
+  corpus:
+    needs: changes
+    if: needs.changes.outputs.extract == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master, 2026-12-10
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+      - name: Install the build dependencies of nsjail
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends bison flex \
+            pkg-config protobuf-compiler libprotobuf-dev libnl-route-3-dev
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        id: parsers
+        with:
+          path: |
+            .tools/jre
+            .tools/jdk
+            .tools/pdfbox
+            .tools/pdfium
+          key: parsers-${{ hashFiles('.github/requirements/tools.env', 'scripts/install-parsers.sh', 'java/PdfboxText.java') }}
+      - if: steps.parsers.outputs.cache-hit != 'true'
+        run: make "$PWD/.tools/pdfbox/classes/PdfboxText.class"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        id: mupdf
+        with:
+          path: .tools/mupdf
+          key: mupdf-${{ hashFiles('.github/requirements/tools.env', 'scripts/install-mupdf.sh') }}
+      - run: make "$PWD/.tools/mupdf/bin/mutool"
+      - run: make "$PWD/.tools/bin/nsjail"
+      - run: scripts/ci-nsjail-userns.sh .tools/bin/nsjail
+      - name: make corpus in a delegated cgroup
+        run: |
+          sudo mkdir /sys/fs/cgroup/strata
+          sudo chown -R "$USER" /sys/fs/cgroup/strata
+          mkdir /sys/fs/cgroup/strata/main
+          echo $$ | sudo tee /sys/fs/cgroup/strata/main/cgroup.procs >/dev/null
+          CGROUP_ROOT=/sys/fs/cgroup/strata make corpus
+
   # L2: the tests over HTTP against the processes of make dev (scripts/dev.sh). The setup of l1.
   l2:
     if: github.event_name == 'pull_request'
@@ -324,7 +392,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca  # stable branch, 2026-11
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # master, 2026-12-10
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
@@ -366,7 +434,7 @@ jobs:
   # Make only this job a required check. A skipped job counts as passed.
   ci-ok:
     if: always()
-    needs: [changes, commits, secrets, config, prose, rust, deny, web, verify, sql, test-cases, l1, l2]
+    needs: [changes, commits, secrets, config, prose, rust, deny, web, verify, sql, test-cases, l1, corpus, l2]
     runs-on: ubuntu-latest
     steps:
       - run: |

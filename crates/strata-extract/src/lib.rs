@@ -113,18 +113,21 @@ pub enum Exit {
     MalformedFile = 12,
     OutputTooLarge = 13,
     ArchiveTooLarge = 14,
+    /// The heap of the JVM of `robust` is full: the memory limit of that parser (0161).
+    MemoryLimit = 15,
     /// The parser stopped on a signal or did not start, or the input was above the limit.
     Crash = 20,
 }
 
 impl Exit {
-    pub const ALL: [Exit; 7] = [
+    pub const ALL: [Exit; 8] = [
         Exit::Ok,
         Exit::UnsupportedFormat,
         Exit::EncryptedFile,
         Exit::MalformedFile,
         Exit::OutputTooLarge,
         Exit::ArchiveTooLarge,
+        Exit::MemoryLimit,
         Exit::Crash,
     ];
 
@@ -342,11 +345,12 @@ pub fn mutool_failure(status: ExitStatus, bytes: &[u8]) -> Exit {
 }
 
 /// The exit code for the class of PDFBox that did not end with 0: 11 for a password, 12 for each
-/// other error of PDFBox (`java/PdfboxText.java`).
+/// other error of PDFBox, 13 for a full heap (`java/PdfboxText.java`).
 pub fn pdfbox_failure(status: ExitStatus) -> Exit {
     match status.code() {
         Some(11) => Exit::EncryptedFile,
         Some(12) => Exit::MalformedFile,
+        Some(13) => Exit::MemoryLimit,
         _ => Exit::Crash,
     }
 }
@@ -610,6 +614,23 @@ mod tests {
     }
 
     #[test]
+    fn a_dtd_in_a_docx_or_a_pptx_part_is_malformed() {
+        let dtd = r#"<!DOCTYPE a [<!ENTITY a "b"><!ENTITY c "&a;&a;">]>"#;
+        let document = format!(
+            r#"{dtd}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{}</w:body></w:document>"#,
+            fixtures::p("alpha")
+        );
+        let docx = fixtures::docx_with("", &[("word/document.xml", &document)]);
+        let slide = format!(
+            r#"{dtd}<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>bravo</a:t></a:r></a:p></p:sld>"#
+        );
+        let pptx = fixtures::pptx_with_part(&[("bravo", None)], "ppt/slides/slide1.xml", &slide);
+        for bytes in [docx, pptx] {
+            assert_eq!(extract(&["accurate"], &bytes), (Exit::MalformedFile, None));
+        }
+    }
+
+    #[test]
     fn tc_102_07_an_office_file_with_a_password() {
         assert_eq!(
             extract(&["accurate"], &fixtures::encrypted()),
@@ -731,6 +752,17 @@ mod tests {
             assert_eq!(PdfParser::parse(p.as_str()), Some(p));
         }
         assert_eq!(PdfParser::parse("mupdf"), None);
+    }
+
+    #[test]
+    fn a_full_heap_of_the_jvm_is_the_memory_limit() {
+        use std::os::unix::process::ExitStatusExt;
+        let exit = |code: i32| pdfbox_failure(ExitStatus::from_raw(code << 8));
+        assert_eq!(exit(11), Exit::EncryptedFile);
+        assert_eq!(exit(12), Exit::MalformedFile);
+        assert_eq!(exit(13), Exit::MemoryLimit);
+        assert_eq!(exit(1), Exit::Crash);
+        assert_eq!(Exit::MemoryLimit.code(), 15);
     }
 
     #[test]

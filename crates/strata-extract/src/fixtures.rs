@@ -202,6 +202,15 @@ pub fn pptx_ordered(slides: &[(&str, usize)], hidden: bool) -> Vec<u8> {
     zip_owned(&pptx_parts(&texts, &by_order, hidden))
 }
 
+/// A PPTX file whose part `name` holds `xml`.
+pub fn pptx_with_part(slides: &[(&str, Option<&str>)], name: &str, xml: &str) -> Vec<u8> {
+    let order: Vec<usize> = (1..=slides.len()).collect();
+    let mut parts = pptx_parts(slides, &order, false);
+    parts.retain(|(n, _)| n != name);
+    parts.push((name.into(), xml.into()));
+    zip_owned(&parts)
+}
+
 /// A PPTX file with no part `missing`.
 pub fn pptx_without(slides: &[(&str, Option<&str>)], missing: &str) -> Vec<u8> {
     let order: Vec<usize> = (1..=slides.len()).collect();

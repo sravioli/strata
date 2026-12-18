@@ -27,7 +27,6 @@ At least one entry SHALL permit each class of tech design 0007 for a reason in t
 - **THEN** each entry has a file, an expected result and the limit or check that must stop it
 - **AND** at least one entry permits each class of 0007 for a reason in the file, except `ExtractionCrash`
 - **AND** no entry expects `ExtractionCrash`
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 ### Requirement: The generated files
 
@@ -48,14 +47,12 @@ The check SHALL run the real `strata-extract` in the real sandbox, with the limi
 - **GIVEN** a DOCX, a PPTX and an XLSX file with true sizes, each with an XML part that expands to more than 500 MB of whitespace
 - **WHEN** the check extracts each one
 - **THEN** the class is `ArchiveTooLarge`
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 #### Scenario: TC-48-03 Entries that share data
 
 - **GIVEN** an XLSX file with 1,000 sheet entries that point to the same compressed data of 1 MB
 - **WHEN** the check extracts it
 - **THEN** the class is `ArchiveTooLarge`, and the XLSX reader does not open the file
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 #### Scenario: TC-48-04 False directory sizes
 
@@ -63,7 +60,6 @@ The check SHALL run the real `strata-extract` in the real sandbox, with the limi
 - **WHEN** the check extracts each one
 - **THEN** the DOCX and the PPTX get `MalformedFile`, because an entry expands beyond its declared size
 - **AND** the XLSX gets `MalformedFile` or `ExtractionMemory`
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 #### Scenario: TC-48-05 XML entity expansion
 
@@ -72,7 +68,6 @@ The check SHALL run the real `strata-extract` in the real sandbox, with the limi
 - **THEN** no entity expands
 - **AND** the DOCX and the PPTX get `MalformedFile`
 - **AND** the XLSX gets `MalformedFile`, or its text with no expanded entity
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 #### Scenario: TC-48-06 Encrypted files
 
@@ -81,7 +76,6 @@ The check SHALL run the real `strata-extract` in the real sandbox, with the limi
 - **THEN** the first PDF gives its text with each parser
 - **AND** the second PDF gets `EncryptedFile` with each parser
 - **AND** the DOCX file with a password and the DOCX file with the encryption flag get `EncryptedFile`
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 #### Scenario: TC-48-07 A type that does not agree with the content
 
@@ -90,28 +84,24 @@ The check SHALL run the real `strata-extract` in the real sandbox, with the limi
 - **THEN** the first gives the text of the DOCX
 - **AND** the second gets `UnsupportedFormat`
 - **AND** the third gives the text of the PDF with each parser, because detection reads the start of the file
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 #### Scenario: TC-48-08 Large output
 
 - **GIVEN** a CSV file of 60 MB of text
 - **WHEN** the check extracts it
 - **THEN** the class is `ExtractionOutputTooLarge`
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 #### Scenario: TC-48-09 A compressed PDF stream
 
 - **GIVEN** a PDF with a compressed content stream that expands to more than 1 GB of text operators
 - **WHEN** the check extracts it with each parser
 - **THEN** the class is `ExtractionOutputTooLarge`, `ExtractionMemory` or `ExtractionTimeout`
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 #### Scenario: TC-48-10 Truncated, malformed and deep files
 
 - **GIVEN** a DOCX file with no central directory, a PDF cut in half, a DOCX file with 1,000,000 nested elements, and a PDF with 1,000,000 nested arrays
 - **WHEN** the check extracts each one, and each PDF with each parser
 - **THEN** each one gives text or gets `MalformedFile`
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 ### Requirement: A failure of the check names the entry
 
@@ -122,7 +112,6 @@ The check SHALL fail when the result of an entry is `ExtractionCrash`, or a clas
 - **GIVEN** any entry
 - **WHEN** its result is `ExtractionCrash`, or a class that its entry does not permit
 - **THEN** the check fails, and the failure names the entry, the parser and the class
-- **PENDING** the check of this change (tasks 3.2 and 2.3)
 
 ### Requirement: When the check runs
 

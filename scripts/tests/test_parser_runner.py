@@ -5,7 +5,7 @@ import re
 import unittest
 
 CI = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml"
-PARSER_JOBS = ("rust", "l1", "l2")
+PARSER_JOBS = ("rust", "l1", "corpus", "l2")
 
 
 def runner_of(job, text):

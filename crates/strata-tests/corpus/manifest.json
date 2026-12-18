@@ -1,0 +1,409 @@
+{
+  "entries": [
+    {
+      "name": "bomb-true-sizes.docx",
+      "tc": "TC-48-02",
+      "category": "zip-bomb-true-sizes",
+      "format": "docx",
+      "recipe": {
+        "kind": "office-bomb",
+        "office": "docx",
+        "expand": 629145600,
+        "sizes": "true"
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "file_name": "bomb-true-sizes.docx",
+      "expect": [
+        "ArchiveTooLarge"
+      ],
+      "stops": "The sum of the declared sizes in the central directory, above 500 MB (0102)."
+    },
+    {
+      "name": "bomb-true-sizes.pptx",
+      "tc": "TC-48-02",
+      "category": "zip-bomb-true-sizes",
+      "format": "pptx",
+      "recipe": {
+        "kind": "office-bomb",
+        "office": "pptx",
+        "expand": 629145600,
+        "sizes": "true"
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "file_name": "bomb-true-sizes.pptx",
+      "expect": [
+        "ArchiveTooLarge"
+      ],
+      "stops": "The sum of the declared sizes in the central directory, above 500 MB (0102)."
+    },
+    {
+      "name": "bomb-true-sizes.xlsx",
+      "tc": "TC-48-02",
+      "category": "zip-bomb-true-sizes",
+      "format": "xlsx",
+      "recipe": {
+        "kind": "office-bomb",
+        "office": "xlsx",
+        "expand": 629145600,
+        "sizes": "true"
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "file_name": "bomb-true-sizes.xlsx",
+      "expect": [
+        "ArchiveTooLarge"
+      ],
+      "stops": "The sum of the declared sizes in the central directory, above 500 MB (0102)."
+    },
+    {
+      "name": "shared-data.xlsx",
+      "tc": "TC-48-03",
+      "category": "shared-data",
+      "format": "xlsx",
+      "recipe": {
+        "kind": "shared-data",
+        "count": 1000,
+        "size": 1048576
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "file_name": "shared-data.xlsx",
+      "expect": [
+        "ArchiveTooLarge"
+      ],
+      "stops": "The sum of the declared sizes in the central directory, before the XLSX reader opens the file (0102)."
+    },
+    {
+      "name": "false-sizes.docx",
+      "tc": "TC-48-04",
+      "category": "false-directory-sizes",
+      "format": "docx",
+      "recipe": {
+        "kind": "office-bomb",
+        "office": "docx",
+        "expand": 629145600,
+        "sizes": "false",
+        "declared": 512
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "file_name": "false-sizes.docx",
+      "expect": [
+        "MalformedFile"
+      ],
+      "stops": "The ZIP reader stops an entry that expands beyond its declared size (0102)."
+    },
+    {
+      "name": "false-sizes.pptx",
+      "tc": "TC-48-04",
+      "category": "false-directory-sizes",
+      "format": "pptx",
+      "recipe": {
+        "kind": "office-bomb",
+        "office": "pptx",
+        "expand": 629145600,
+        "sizes": "false",
+        "declared": 512
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "file_name": "false-sizes.pptx",
+      "expect": [
+        "MalformedFile"
+      ],
+      "stops": "The ZIP reader stops an entry that expands beyond its declared size (0102)."
+    },
+    {
+      "name": "false-sizes.xlsx",
+      "tc": "TC-48-04",
+      "category": "false-directory-sizes",
+      "format": "xlsx",
+      "recipe": {
+        "kind": "office-bomb",
+        "office": "xlsx",
+        "expand": 629145600,
+        "sizes": "false",
+        "declared": 512
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "file_name": "false-sizes.xlsx",
+      "expect": [
+        "MalformedFile",
+        "ExtractionMemory"
+      ],
+      "stops": "The ZIP reader of the XLSX reader, or the memory limit."
+    },
+    {
+      "name": "entities.docx",
+      "tc": "TC-48-05",
+      "category": "xml-entity-expansion",
+      "format": "docx",
+      "recipe": {
+        "kind": "entities",
+        "office": "docx"
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "file_name": "entities.docx",
+      "expect": [
+        "MalformedFile"
+      ],
+      "stops": "The DOCX and PPTX reader rejects a DTD."
+    },
+    {
+      "name": "entities.pptx",
+      "tc": "TC-48-05",
+      "category": "xml-entity-expansion",
+      "format": "pptx",
+      "recipe": {
+        "kind": "entities",
+        "office": "pptx"
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "file_name": "entities.pptx",
+      "expect": [
+        "MalformedFile"
+      ],
+      "stops": "The DOCX and PPTX reader rejects a DTD."
+    },
+    {
+      "name": "entities.xlsx",
+      "tc": "TC-48-05",
+      "category": "xml-entity-expansion",
+      "format": "xlsx",
+      "recipe": {
+        "kind": "entities",
+        "office": "xlsx"
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "file_name": "entities.xlsx",
+      "expect": [
+        "MalformedFile",
+        "text"
+      ],
+      "stops": "The XLSX reader expands no entity."
+    },
+    {
+      "name": "owner-password.pdf",
+      "tc": "TC-48-06",
+      "category": "encrypted",
+      "format": "pdf",
+      "recipe": {
+        "kind": "pdf",
+        "text": "owner only",
+        "owner_password": "owner"
+      },
+      "content_type": "application/pdf",
+      "file_name": "owner-password.pdf",
+      "expect": [
+        "text"
+      ],
+      "stops": "None: a PDF with only an owner password opens with no password.",
+      "contains": "owner only"
+    },
+    {
+      "name": "user-password.pdf",
+      "tc": "TC-48-06",
+      "category": "encrypted",
+      "format": "pdf",
+      "recipe": {
+        "kind": "pdf",
+        "text": "secret",
+        "owner_password": "owner",
+        "user_password": "user"
+      },
+      "content_type": "application/pdf",
+      "file_name": "user-password.pdf",
+      "expect": [
+        "EncryptedFile"
+      ],
+      "stops": "The open step of the parser."
+    },
+    {
+      "name": "password.docx",
+      "tc": "TC-48-06",
+      "category": "encrypted",
+      "format": "docx",
+      "recipe": {
+        "kind": "cfb",
+        "streams": [
+          "EncryptionInfo",
+          "EncryptedPackage"
+        ]
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "file_name": "password.docx",
+      "expect": [
+        "EncryptedFile"
+      ],
+      "stops": "The search for the stream EncryptedPackage of a CFB container."
+    },
+    {
+      "name": "encryption-flag.docx",
+      "tc": "TC-48-06",
+      "category": "encrypted",
+      "format": "docx",
+      "recipe": {
+        "kind": "docx",
+        "text": "flagged",
+        "encryption_flag": true
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "file_name": "encryption-flag.docx",
+      "expect": [
+        "EncryptedFile"
+      ],
+      "stops": "The encryption flag of a ZIP entry (0102)."
+    },
+    {
+      "name": "docx-declared-pdf.pdf",
+      "tc": "TC-48-07",
+      "category": "type-mismatch",
+      "format": "docx",
+      "recipe": {
+        "kind": "docx",
+        "text": "docx text"
+      },
+      "content_type": "application/pdf",
+      "file_name": "docx-declared-pdf.pdf",
+      "expect": [
+        "text"
+      ],
+      "stops": "Format detection from the bytes, not from the declared type.",
+      "contains": "docx text"
+    },
+    {
+      "name": "no-format.bin",
+      "tc": "TC-48-07",
+      "category": "type-mismatch",
+      "format": "other",
+      "recipe": {
+        "kind": "unknown"
+      },
+      "content_type": "application/octet-stream",
+      "file_name": "no-format.bin",
+      "expect": [
+        "UnsupportedFormat"
+      ],
+      "stops": "Format detection from the bytes."
+    },
+    {
+      "name": "pdf-with-zip.pdf",
+      "tc": "TC-48-07",
+      "category": "type-mismatch",
+      "format": "pdf",
+      "recipe": {
+        "kind": "pdf",
+        "text": "pdf text",
+        "append_zip": true
+      },
+      "content_type": "application/pdf",
+      "file_name": "pdf-with-zip.pdf",
+      "expect": [
+        "text"
+      ],
+      "stops": "Format detection reads the start of the file.",
+      "contains": "pdf text"
+    },
+    {
+      "name": "large.csv",
+      "tc": "TC-48-08",
+      "category": "large-output",
+      "format": "csv",
+      "recipe": {
+        "kind": "csv",
+        "size": 62914560
+      },
+      "content_type": "text/csv",
+      "file_name": "large.csv",
+      "expect": [
+        "ExtractionOutputTooLarge"
+      ],
+      "stops": "The output limit of 50 MB."
+    },
+    {
+      "name": "stream-bomb.pdf",
+      "tc": "TC-48-09",
+      "category": "compressed-pdf-stream",
+      "format": "pdf",
+      "recipe": {
+        "kind": "pdf",
+        "bomb": 1153433600
+      },
+      "content_type": "application/pdf",
+      "file_name": "stream-bomb.pdf",
+      "expect": [
+        "ExtractionOutputTooLarge",
+        "ExtractionMemory",
+        "ExtractionTimeout"
+      ],
+      "stops": "The output limit, the memory limit or the time limit."
+    },
+    {
+      "name": "no-central-directory.docx",
+      "tc": "TC-48-10",
+      "category": "truncated-malformed",
+      "format": "docx",
+      "recipe": {
+        "kind": "docx",
+        "text": "lost",
+        "no_central_directory": true
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "file_name": "no-central-directory.docx",
+      "expect": [
+        "MalformedFile"
+      ],
+      "stops": "The ZIP reader finds no central directory."
+    },
+    {
+      "name": "truncated.pdf",
+      "tc": "TC-48-10",
+      "category": "truncated-malformed",
+      "format": "pdf",
+      "recipe": {
+        "kind": "pdf",
+        "text": "half",
+        "truncate": true
+      },
+      "content_type": "application/pdf",
+      "file_name": "truncated.pdf",
+      "expect": [
+        "text",
+        "MalformedFile"
+      ],
+      "stops": "The parser."
+    },
+    {
+      "name": "nested-elements.docx",
+      "tc": "TC-48-10",
+      "category": "deep-nesting",
+      "format": "docx",
+      "recipe": {
+        "kind": "docx",
+        "text": "deep",
+        "depth": 1000000
+      },
+      "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "file_name": "nested-elements.docx",
+      "expect": [
+        "text",
+        "MalformedFile"
+      ],
+      "stops": "The DOCX reader, inside the limits."
+    },
+    {
+      "name": "nested-arrays.pdf",
+      "tc": "TC-48-10",
+      "category": "deep-nesting",
+      "format": "pdf",
+      "recipe": {
+        "kind": "pdf",
+        "text": "deep",
+        "nested_arrays": 1000000
+      },
+      "content_type": "application/pdf",
+      "file_name": "nested-arrays.pdf",
+      "expect": [
+        "text",
+        "MalformedFile"
+      ],
+      "stops": "The parser, inside the limits."
+    }
+  ]
+}
