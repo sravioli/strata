@@ -1,7 +1,7 @@
 - Issue: #78
-- Status: draft
+- Status: accepted
 - Start date: 2026-12-01
-- Decided by:
+- Decided by: sravioli, 2026-12-18
 
 # Lean model of a document with several revisions, and its differential test
 
@@ -153,7 +153,6 @@ L0 covers nothing new: the theorems replace the L0 tests of the model. TC-47-03 
 
 ## Unresolved questions
 
-- The owner chooses how the cases come from the model. The proposal is a case file that Lean writes and CI checks. "Alternatives considered" gives the other choices. The choice also applies to each later design on route 2.
 - Implementation measures the count of cases and the time of TC-78-01. The bound of 6 actions can go down to 5.
 
 ## Changelog
