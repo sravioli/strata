@@ -11,3 +11,9 @@ subDir = "backends/lean"
 
 [[lean_lib]]
 name = "Strata"
+
+# The cases of the differential test of tech design 0078: `lake exe document-cases`. It imports
+# only the model, so it needs no Aeneas and no Mathlib.
+[[lean_exe]]
+name = "document-cases"
+root = "DocumentCases"
