@@ -2,13 +2,13 @@
 
 ## 1. The model and the cases, measured first
 
-- [ ] 1.1 Write `lean/Strata/Model/Document.lean`: a document (revisions, ready revision, revisions with text), the five actions of 0078, `step`, and `Reachable`. `step` uses `Model.revisionStep` for each change of one revision. `step` is total: an action on an index with no revision changes nothing, and `rev i` for such an index gives a revision in `AwaitingUpload`. An `extracted i n` that makes `i` ready gives text to `i` only when `n` is false. The file imports only `Strata.Model.Revision`. Verify: `lake build Strata.Model.Document` passes.
-- [ ] 1.2 Write the program `document-cases` (a `[[lean_exe]]` in `lean/lakefile.toml`, with no Aeneas and no Mathlib). It lists each list of actions of the bound of 0078, removes each list that gives the same document as a shorter list with the same last action, and writes the cases to `lean/cases/document.json` in a fixed order. Verify: two runs give the same bytes.
+- [x] 1.1 Write `lean/Strata/Model/Document.lean`: a document (revisions, ready revision, revisions with text), the five actions of 0078, `step`, and `Reachable`. `step` uses `Model.revisionStep` for each change of one revision. `step` is total: an action on an index with no revision changes nothing, and `rev i` for such an index gives a revision in `AwaitingUpload`. An `extracted i n` that makes `i` ready gives text to `i` only when `n` is false. The file imports only `Strata.Model.Revision`. Verify: `lake build Strata.Model.Document` passes.
+- [x] 1.2 Write the program `document-cases` (a `[[lean_exe]]` in `lean/lakefile.toml`, with no Aeneas and no Mathlib). It lists each list of actions of the bound of 0078, removes each list that gives the same document as a shorter list with the same last action, and writes the cases to `lean/cases/document.json` in a fixed order. Verify: two runs give the same bytes.
 - [ ] 1.3 Measure the count of cases, and the time of a replay of a sample of them in PostgreSQL. If the full replay takes 60 seconds or more, use the bound of 5 actions, and record the bound in 0078. If 5 actions are also too slow, stop and ask the owner. Verify: the count and the time are in the pull request.
 
 ## 2. The proofs
 
-- [ ] 2.1 Write the seven theorems of 0078 in `lean/Strata/Proofs/Document.lean`, in `namespace Strata`, with the Lean statements of the table. Use the theorems of 0049 for the step of one revision. Use no `native_decide`. Import the file in `lean/Strata.lean`. Verify: `python3 scripts/check-proofs.py` passes.
+- [x] 2.1 Write the seven theorems of 0078 in `lean/Strata/Proofs/Document.lean`, in `namespace Strata`, with the Lean statements of the table. Use the theorems of 0049 for the step of one revision. Use no `native_decide`. Import the file in `lean/Strata.lean`. Verify: `python3 scripts/check-proofs.py` passes.
 
 ## 3. The check of the case file
 
