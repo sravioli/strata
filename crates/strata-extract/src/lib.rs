@@ -610,6 +610,23 @@ mod tests {
     }
 
     #[test]
+    fn a_dtd_in_a_docx_or_a_pptx_part_is_malformed() {
+        let dtd = r#"<!DOCTYPE a [<!ENTITY a "b"><!ENTITY c "&a;&a;">]>"#;
+        let document = format!(
+            r#"{dtd}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{}</w:body></w:document>"#,
+            fixtures::p("alpha")
+        );
+        let docx = fixtures::docx_with("", &[("word/document.xml", &document)]);
+        let slide = format!(
+            r#"{dtd}<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>bravo</a:t></a:r></a:p></p:sld>"#
+        );
+        let pptx = fixtures::pptx_with_part(&[("bravo", None)], "ppt/slides/slide1.xml", &slide);
+        for bytes in [docx, pptx] {
+            assert_eq!(extract(&["accurate"], &bytes), (Exit::MalformedFile, None));
+        }
+    }
+
+    #[test]
     fn tc_102_07_an_office_file_with_a_password() {
         assert_eq!(
             extract(&["accurate"], &fixtures::encrypted()),

@@ -24,7 +24,7 @@ RANGE ?= origin/main..HEAD
 COMPOSE ?= $(if $(shell command -v docker),docker compose,podman compose)
 export COMPOSE
 
-.PHONY: check setup tools lint prose rust deny verify sql test-cases l1 l2 test dev web hurl commits secrets clean
+.PHONY: check setup tools lint prose rust deny verify sql test-cases l1 corpus l2 test dev web hurl commits secrets clean
 .DEFAULT_GOAL := check
 
 check: lint prose test-cases rust
@@ -137,6 +137,20 @@ l1: $(BIN)/cargo-llvm-cov $(BIN)/nsjail $(MUTOOL)
 	mkdir -p "$$STRATA_INPUT_DIR" && chmod 700 "$$STRATA_INPUT_DIR"
 	scripts/in-cgroup.sh cargo llvm-cov --workspace --locked --features strata/testing,strata-tests/l1 \
 	  --fail-under-lines 90
+
+# The hostile-input corpus (tech design 0048): the generator builds the files into
+# target/hostile-corpus/, then the check runs each one in the sandbox, in a delegated cgroup.
+# It needs no service of compose. The parsers and the input folder are those of l1.
+corpus: export STRATA_INPUT_DIR := $(CURDIR)/.strata-dev/l1-input
+corpus: export STRATA_MUTOOL := $(MUTOOL)
+corpus: export STRATA_PDFIUM := $(TOOLS)/pdfium
+corpus: export STRATA_JRE := $(TOOLS)/jre
+corpus: export STRATA_PDFBOX := $(TOOLS)/pdfbox
+corpus: $(BIN)/nsjail $(MUTOOL)
+	python3 scripts/hostile-corpus.py
+	mkdir -p "$$STRATA_INPUT_DIR" && chmod 700 "$$STRATA_INPUT_DIR"
+	cargo build --locked -p strata-extract
+	scripts/in-cgroup.sh cargo test --locked -p strata-tests --features corpus --test corpus
 
 # L2: the tests of crates/strata-tests/tests/l2.rs over HTTP, against the processes of make dev.
 # The processes stop after the tests, also when a test fails.

@@ -11,6 +11,8 @@ publish.workspace = true
 [features]
 l1 = []
 l2 = []
+# The check of the hostile-input corpus (tech design 0048): make corpus, not make l1.
+corpus = []
 
 [dependencies]
 # The test program hostile-extract (src/bin) makes raw system calls.
@@ -113,3 +115,7 @@ name = "routes"
 [[test]]
 name = "l2"
 required-features = ["l2"]
+
+[[test]]
+name = "corpus"
+required-features = ["corpus"]
