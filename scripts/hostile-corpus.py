@@ -331,13 +331,14 @@ def rc4(key, data):
 
 def security(user, owner, file_id, p=-4):
     """The values of the standard security handler, revision 2 (RC4 of 40 bits): /O, /U and the
-    file key (ISO 32000-1, 7.6.3, algorithms 2, 3 and 4)."""
+    file key (ISO 32000-1, 7.6.3, algorithms 2, 3 and 4). The algorithms need MD5, and the corpus
+    wants this weak scheme on purpose, so MD5 is not used for security here."""
 
     def pad(s):
         return (s.encode() + PAD)[:32]
 
-    o = rc4(hashlib.md5(pad(owner)).digest()[:5], pad(user))
-    key = hashlib.md5(pad(user) + o + struct.pack("<i", p) + file_id).digest()[:5]
+    o = rc4(hashlib.md5(pad(owner), usedforsecurity=False).digest()[:5], pad(user))
+    key = hashlib.md5(pad(user) + o + struct.pack("<i", p) + file_id, usedforsecurity=False).digest()[:5]
     return o, rc4(key, PAD), key
 
 
@@ -357,11 +358,11 @@ def pdf(r):
         stream_dict = f"/Length {len(stream)} /Filter /FlateDecode"
     else:
         stream, stream_dict = content, f"/Length {len(content)}"
-    file_id = hashlib.md5(json.dumps(r, sort_keys=True).encode()).digest()
+    file_id = hashlib.md5(json.dumps(r, sort_keys=True).encode(), usedforsecurity=False).digest()
     encrypt = None
     if "owner_password" in r:
         o, u, key = security(r.get("user_password", ""), r["owner_password"], file_id)
-        stream = rc4(hashlib.md5(key + struct.pack("<I", 4)[:3] + b"\0\0").digest()[:10], stream)
+        stream = rc4(hashlib.md5(key + struct.pack("<I", 4)[:3] + b"\0\0", usedforsecurity=False).digest()[:10], stream)
         encrypt = f"<< /Filter /Standard /V 1 /R 2 /O <{o.hex()}> /U <{u.hex()}> /P -4 >>"
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
