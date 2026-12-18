@@ -332,7 +332,10 @@ def rc4(key, data):
 def security(user, owner, file_id, p=-4):
     """The values of the standard security handler, revision 2 (RC4 of 40 bits): /O, /U and the
     file key (ISO 32000-1, 7.6.3, algorithms 2, 3 and 4)."""
-    pad = lambda s: (s.encode() + PAD)[:32]  # noqa: E731
+
+    def pad(s):
+        return (s.encode() + PAD)[:32]
+
     o = rc4(hashlib.md5(pad(owner)).digest()[:5], pad(user))
     key = hashlib.md5(pad(user) + o + struct.pack("<i", p) + file_id).digest()[:5]
     return o, rc4(key, PAD), key
