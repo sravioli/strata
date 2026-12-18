@@ -1,7 +1,7 @@
 - Issue: #176
-- Status: draft
+- Status: accepted
 - Start date: 2026-12-01
-- Decided by:
+- Decided by: sravioli, 2026-12-18
 
 # Proofs of the archive limit and of the result of an extraction run
 
