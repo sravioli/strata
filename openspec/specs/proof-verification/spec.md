@@ -121,3 +121,13 @@ The `verify` job SHALL run on each pull request and on each push to `main` that 
 - **GIVEN** a pull request that changes a file in `crates/core/`
 - **WHEN** CI runs
 - **THEN** the `verify` job runs, and its result is a part of the required CI result
+
+### Requirement: Fresh case file
+
+The `verify` job SHALL run `lake exe document-cases`, and SHALL compare its output with `lean/cases/document.json` byte for byte. A difference SHALL fail the job. The output of the program SHALL be the same on each run.
+
+#### Scenario: TC-78-02 A case file that differs from the model fails
+
+- **GIVEN** a case file that differs from the output of `lake exe document-cases`
+- **WHEN** the verification job of CI runs
+- **THEN** the job fails, and names the case file
