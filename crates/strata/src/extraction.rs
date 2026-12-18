@@ -59,6 +59,7 @@ pub fn class(stop: &Stop) -> &'static str {
             Some(Exit::MalformedFile) => "MalformedFile",
             Some(Exit::OutputTooLarge) => "ExitOutputTooLarge",
             Some(Exit::ArchiveTooLarge) => "ArchiveTooLarge",
+            Some(Exit::MemoryLimit) => "ExitMemory",
             Some(Exit::Crash) | None => "ExitCrash",
         },
     }
@@ -84,6 +85,7 @@ pub fn outcome(run: Run) -> Outcome {
             Some(Exit::MalformedFile) => Outcome::Failed(MalformedFile),
             Some(Exit::OutputTooLarge) => Outcome::Failed(ExtractionOutputTooLarge),
             Some(Exit::ArchiveTooLarge) => Outcome::Failed(ArchiveTooLarge),
+            Some(Exit::MemoryLimit) => Outcome::Failed(ExtractionMemory),
             // A code that `strata-extract` does not give is a crash too.
             Some(Exit::Crash) | None => Outcome::Failed(ExtractionCrash),
         },
@@ -210,6 +212,10 @@ mod tests {
             (
                 Stop::Exit(Exit::ArchiveTooLarge.code()),
                 Outcome::Failed(ArchiveTooLarge),
+            ),
+            (
+                Stop::Exit(Exit::MemoryLimit.code()),
+                Outcome::Failed(ExtractionMemory),
             ),
             (
                 Stop::Exit(Exit::Crash.code()),
