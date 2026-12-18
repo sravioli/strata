@@ -242,3 +242,13 @@ A run of `robust` SHALL have `pids.max` 16. Its environment SHALL hold only `LD_
 - **WHEN** the worker extracts it
 - **THEN** the run has `pids.max` 16 and only the variable `LD_LIBRARY_PATH`, and the text holds no warning of the JVM
 - **AND** a run with `accurate` or `fast` keeps `pids.max` 2 and an empty environment
+
+### Requirement: A full heap of the JVM of robust is a memory failure
+
+When the heap of the JVM of `robust` is full, the run SHALL exit with the code 15 of `strata-extract`, and the result SHALL be `ExtractionMemory`.
+
+#### Scenario: The heap of the JVM is full
+
+- **GIVEN** a PDF whose text fills the heap of 640 MB of the JVM, below the memory limit of 1 GB
+- **WHEN** the worker extracts it with `robust`
+- **THEN** the result is `ExtractionMemory`, not `ExtractionCrash`, and the job does not retry
