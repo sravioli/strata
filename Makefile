@@ -107,6 +107,7 @@ verify: $(AENEAS)/charon
 	scripts/translate.sh --check
 	cd lean && lake exe cache get
 	python3 scripts/check-proofs.py
+	python3 scripts/check-cases.py
 	REQUIRE_PROOF_TOOLS=1 python3 -m unittest discover -s scripts/tests
 
 # Every .sql file must apply, in path order, to an empty Postgres (PGHOST, PGUSER).

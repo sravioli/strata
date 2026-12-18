@@ -11,4 +11,3 @@ The `verify` job SHALL run `lake exe document-cases`, and SHALL compare its outp
 - **GIVEN** a case file that differs from the output of `lake exe document-cases`
 - **WHEN** the verification job of CI runs
 - **THEN** the job fails, and names the case file
-- **PENDING** the check of this change (task 3.2)

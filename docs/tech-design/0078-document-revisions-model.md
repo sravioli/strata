@@ -55,7 +55,7 @@ The code today:
 
 `lean/Strata/Model/Document.lean` defines a document:
 
-- A list of revisions. Revision `i` is at position `i - 1`.
+- The revisions. The model numbers them from 0, so revision `i` of the database is revision `i - 1` of the model. The case file uses the numbers of the database.
 - The ready revision, or none. This is `documents.ready_revision`.
 - The revisions that have text parts.
 
@@ -88,7 +88,7 @@ A Lean program `lake exe document-cases` writes `lean/cases/document.json`. The 
 - The classes `MalformedFile` (no retry) and `ExtractionCrash` (one retry). The other classes act as one of these two in `revisionStep`.
 - Only the actions that the API or the worker can make at that point. `finish` and `finishTooLarge` apply only to a revision in `AwaitingUpload` or `Superseded` (rule 3 of 0047). `extracted` and `extractFailed` apply only to a revision that was `uploaded` at least one time.
 
-The program removes the lists that give the same document as a shorter list with the same last action. Implementation measures the count of cases. If the test takes more than 60 seconds, the bound goes down to 5 actions, and the design records it.
+The program removes a list when an earlier list ends with the same action and gives the same document. The two lists must also have the same revisions that were `uploaded` at least one time. The program does not extend a list that it removes. With this bound, the file holds 489 cases, and TC-78-01 takes about 15 seconds.
 
 The verification job of CI runs the program, and compares the result with the file in the repository. The check of the translation (0009) works in the same way. A difference fails the check.
 
@@ -96,7 +96,7 @@ The verification job of CI runs the program, and compares the result with the fi
 
 `crates/strata-tests/tests/document_model.rs` reads `lean/cases/document.json`. For each case, it creates a new document, and runs each action through the functions of the API and the worker that the action names. It uses one database for all cases. After the last action, it reads the state, the retry mark, the class and `no_text` of each revision, `ready_revision`, and the revisions that have text parts. It compares each value with the model.
 
-The test calls the database functions directly. It does not start a sandbox. `extracted` gives `end_job` a fixed text part.
+The test calls the database functions directly. It does not start a sandbox. `extracted` gives `end_job` one fixed text part. With `no_text`, it gives no text part, as the worker does.
 
 ## Alternatives considered
 
@@ -153,8 +153,9 @@ L0 covers nothing new: the theorems replace the L0 tests of the model. TC-47-03 
 
 ## Unresolved questions
 
-- Implementation measures the count of cases and the time of TC-78-01. The bound of 6 actions can go down to 5.
+- None.
 
 ## Changelog
 
 - 2026-12-01: Created (#78, [diff](https://github.com/sravioli/strata/pull/179/files#diff-8e28288a35d2ca4f2a35400dc5b20ad3241db9a3835ceefbf06345fc580efd14)).
+- 2026-12-18: Recorded the count of cases and the time of TC-78-01, and that `extracted` with `no_text` gives no text part (#78, [diff](https://github.com/sravioli/strata/pull/179/files#diff-8e28288a35d2ca4f2a35400dc5b20ad3241db9a3835ceefbf06345fc580efd14)).

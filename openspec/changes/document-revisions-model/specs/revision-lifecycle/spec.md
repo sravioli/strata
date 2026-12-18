@@ -29,7 +29,6 @@ An L1 test SHALL run each case of the case file against PostgreSQL, on a new doc
 - **GIVEN** each case of `lean/cases/document.json`
 - **WHEN** the test runs its actions on a new document in PostgreSQL
 - **THEN** the state, the retry mark, the class and `no_text` of each revision, `ready_revision` and the revisions with text parts are equal to the model
-- **PENDING** the replay test of this change (task 4.2)
 
 ### Requirement: The actions of a case
 

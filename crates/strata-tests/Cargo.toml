@@ -98,6 +98,10 @@ name = "worker"
 required-features = ["l1"]
 
 [[test]]
+name = "document_model"
+required-features = ["l1"]
+
+[[test]]
 name = "telemetry"
 required-features = ["l1"]
 
