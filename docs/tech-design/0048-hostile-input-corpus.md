@@ -77,16 +77,16 @@ corpus manifest (JSON, in git)        generator (scripts/, Python)
   declared type, expected result,       writes it to target/hostile-corpus/
   limit or check that stops it                 |
              |                                 v
-             +------------> corpus check (L1 test target of strata-extract)
+             +------------> corpus check (L1 test target of strata-tests)
                               for each entry, and for each PDF parser:
                                 start strata-extract in the sandbox
                                 (the code of the worker), send the file
                                 compare the class with the expected result
 ```
 
-1. **The manifest.** One JSON file next to the test target of `strata-extract`. This design sets the categories of entries (TC-48-01 to TC-48-11). An agent can add an entry to a category with no new decision. A new category needs a change to this design.
+1. **The manifest.** One JSON file in `crates/strata-tests/corpus/`, next to the test target of the check. This design sets the categories of entries (TC-48-01 to TC-48-11). An agent can add an entry to a category with no new decision. A new category needs a change to this design.
 2. **The generator.** A script in `scripts/`, Python 3 with the standard library only, as for each repo tool (`docs/agents/testing.md`). It reads the manifest and builds each file from its recipe into `target/hostile-corpus/`. It has no random input, so it gives the same bytes on each run. Its tests in `scripts/tests/` check the cheap properties of each recipe, for example the sizes in the directory of an archive.
-3. **The check.** An L1 test target of `strata-extract`, with `required-features = ["corpus"]`. For each entry it starts the extraction through the function that the worker calls. Then it compares the result with the expected result. The check runs one extraction for each entry, with no job and no revision. Thus the retry rules of a job do not apply to it. A failure names the entry, the parser and the class that it got.
+3. **The check.** An L1 test target of `strata-tests`, with `required-features = ["corpus"]`. The sandbox and the map from a run to its class are in the crate `strata`, and `strata` depends on `strata-extract`. Thus a test target of `strata-extract` cannot call them without a cycle of dependencies. The L1 tests of the sandbox are in `strata-tests` for the same reason. For each entry it starts the extraction through the function that the worker calls. Then it compares the result with the expected result. The check runs one extraction for each entry, with no job and no revision. Thus the retry rules of a job do not apply to it. A failure names the entry, the parser and the class that it got.
 
 A crash file that fuzzing finds ([#93](https://github.com/sravioli/strata/issues/93)) can go into git as a regression file. Its manifest entry has the recipe `file` and the path of the file. That is the only exception to H3.
 
@@ -98,9 +98,9 @@ A crash file that fuzzing finds ([#93](https://github.com/sravioli/strata/issues
 |---|---|---|
 | Zip bomb with true sizes | One XML part expands to more than 500 MB. The content is whitespace, not text, so the output limit cannot stop it first. | The count of the reader (DOCX, PPTX). The sum of the directory sizes (XLSX). |
 | Entries that share data | Many entries of the central directory point to the same compressed data. | The sum of the directory sizes (XLSX). The count of the reader (DOCX, PPTX). |
-| False directory sizes | The headers say that each entry is small. The data expands to more than 500 MB. | The count of the reader (DOCX, PPTX). The memory limit, or the CRC check of the ZIP reader (XLSX). |
+| False directory sizes | The headers say that each entry is small. The data expands to more than 500 MB. | The ZIP reader stops an entry that expands beyond its declared size, and the class is `MalformedFile` (0102). The memory limit, or the ZIP reader (XLSX). |
 | XML entity expansion | An XML part has a DTD with nested entities. | Office parts do not need a DTD. The reader of DOCX and PPTX rejects a DTD. No entity expands in XLSX. |
-| Encrypted files | A PDF with a user password, and a PDF with only an owner password. An Office file with a password, and a ZIP entry with the encryption flag. | The search for the stream `EncryptedPackage` (Office), and the open step of the parser (PDF). |
+| Encrypted files | A PDF with a user password, and a PDF with only an owner password. An Office file with a password, and a ZIP entry with the encryption flag. | The search for the stream `EncryptedPackage` and the encryption flag of a ZIP entry (Office, 0102), and the open step of the parser (PDF). |
 | Type that does not agree with the content | The declared type and the bytes do not agree, or the bytes are of no supported format. | Format detection from the bytes. |
 | Truncated and malformed files | A DOCX file with no central directory, and a PDF file cut in half. | The parser. |
 | Compressed PDF stream | A content stream expands to a very large count of text operators. | The output limit, the memory limit or the time limit. |
@@ -112,7 +112,7 @@ A crash file that fuzzing finds ([#93](https://github.com/sravioli/strata/issues
 - Locally: `make corpus`. It runs the generator, then the check.
 - CI: a new job `corpus` runs `make corpus`. The job `changes` of `ci.yml` gets a filter and an output `extract`. The filter holds the crate of `strata-extract`, `Cargo.lock`, the configuration of the sandbox, the generator and the manifest. The job has a timeout of 15 minutes.
 - The job `corpus` goes into the `needs` list of `ci-ok`, the only required check. Thus a failure of the corpus stops the merge.
-- The L1 job runs `cargo test --workspace --features l1`, not `--all-features`. Thus it does not run the corpus. Clippy keeps `--all-features`, so it still checks the code of the corpus.
+- `make l1` names its features (`strata/testing,strata-tests/l1`), and does not use `--all-features`. Thus it does not run the corpus. Clippy keeps `--all-features`, so it still checks the code of the corpus.
 
 ## Alternatives considered
 
@@ -153,7 +153,7 @@ N/A. The corpus adds no schema and no stored data.
 
 - `make corpus` needs Linux with user namespaces, nsjail and Python 3. On a system without them, the check fails (H6).
 - The run takes minutes, because some files run to the wall-clock limit. Most changes do not need it locally.
-- The L1 command in `docs/agents/testing.md` changes from `--all-features` to `--features l1`, and the document gets the command of the corpus.
+- The L1 command in `docs/agents/testing.md` changes from `--all-features` to the command of `make l1`, and the document gets the command of the corpus.
 
 ## Test cases
 
@@ -164,9 +164,9 @@ L0: the tests of the generator in `scripts/tests/` check the properties of each 
 | TC-48-01 | L1 | Given the manifest. When the check runs. Then each entry has a file, an expected result and the limit or check that must stop it. At least one entry permits each class of 0007 for a reason in the file, except `ExtractionCrash`. No entry expects `ExtractionCrash`. | sravioli, 2026-11-21 | pending |
 | TC-48-02 | L1 | Given a DOCX, a PPTX and an XLSX file with true sizes. Each has an XML part that expands to more than 500 MB of whitespace. When the check extracts each one. Then the class is `ArchiveTooLarge`. | sravioli, 2026-11-21 | pending |
 | TC-48-03 | L1 | Given an XLSX file with 1,000 sheet entries. They point to the same compressed data of 1 MB. When the check extracts it. Then the class is `ArchiveTooLarge`. `calamine` does not open the file. | sravioli, 2026-11-21 | pending |
-| TC-48-04 | L1 | Given a DOCX, a PPTX and an XLSX file. Their headers say that each entry is below 1 KB, but their data expands to more than 500 MB. When the check extracts each one. Then the DOCX and the PPTX get `ArchiveTooLarge`. The XLSX gets `ExtractionMemory` or `MalformedFile`. | sravioli, 2026-11-21 | pending |
+| TC-48-04 | L1 | Given a DOCX, a PPTX and an XLSX file. Their headers say that each entry is below 1 KB, but their data expands to more than 500 MB. When the check extracts each one. Then the DOCX and the PPTX get `MalformedFile`, because an entry expands beyond its declared size (0102). The XLSX gets `ExtractionMemory` or `MalformedFile`. | sravioli, 2026-12-18 | pending |
 | TC-48-05 | L1 | Given a DOCX, a PPTX and an XLSX file. Each has an XML part with a DTD of nested entities. When the check extracts each one. Then no entity expands. The DOCX and the PPTX get `MalformedFile`. The XLSX gets `MalformedFile`, or its text with no expanded entity. | sravioli, 2026-11-21 | pending |
-| TC-48-06 | L1 | Given four files: a PDF with only an owner password, and a PDF with a user password. Also a DOCX file with a password, and a DOCX file with a ZIP entry that has the encryption flag. When the check extracts each one. Then the first PDF gives its text. The second PDF and the DOCX with a password get `EncryptedFile`. The last DOCX gets `MalformedFile`. | sravioli, 2026-11-21 | pending |
+| TC-48-06 | L1 | Given four files: a PDF with only an owner password, and a PDF with a user password. Also a DOCX file with a password, and a DOCX file with a ZIP entry that has the encryption flag. When the check extracts each one. Then the first PDF gives its text. The second PDF and both DOCX files get `EncryptedFile` (0102). | sravioli, 2026-12-18 | pending |
 | TC-48-07 | L1 | Given three files. The first has the declared type `application/pdf` and the bytes of a DOCX file. The second has bytes in no supported format. The third is a valid PDF that also has a ZIP central directory at the end. When the check extracts each one. Then the first gives the text of the DOCX. The second gets `UnsupportedFormat`. The third gives the text of the PDF. | sravioli, 2026-11-21 | pending |
 | TC-48-08 | L1 | Given a CSV file of 60 MB of text. When the check extracts it. Then the class is `ExtractionOutputTooLarge`. | sravioli, 2026-11-21 | pending |
 | TC-48-09 | L1 | Given a PDF with a compressed content stream that expands to more than 1 GB of text operators. When the check extracts it with each parser. Then the class is `ExtractionOutputTooLarge`, `ExtractionMemory` or `ExtractionTimeout`. | sravioli, 2026-11-21 | pending |
@@ -180,7 +180,6 @@ Implementation resolves these points:
 - The exact recipe of each entry, and the format of the manifest.
 - A check that nsjail runs on the CI runner (0007 already lists it).
 - The real run time of the corpus in CI, below the timeout of 15 minutes.
-- The form of the L1 command when only some crates of the workspace have the feature `l1`, for example `--features strata-extract/l1`.
 - Which class the XLSX of TC-48-04 gets. The result depends on the ZIP reader of `calamine`, so the entry permits two classes.
 
 ## Changelog
@@ -188,3 +187,4 @@ Implementation resolves these points:
 - 2026-11-21: Created (#48, [diff](https://github.com/sravioli/strata/pull/96/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).
 - 2026-11-21: Let the finish of an upload, not its start, give `FileTooLarge` for the real size (#49, [diff](https://github.com/sravioli/strata/pull/106/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).
 - 2026-11-29: Set the PDF parsers to MuPDF, PDFium and PDFBox, and ran each PDF entry with each of them. Also rewrote the file as a snapshot of its decisions, with the amendment notes moved into this changelog (#161, [diff](https://github.com/sravioli/strata/pull/163/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).
+- 2026-12-18: Moved the check to a test target of `strata-tests`, because of the cycle of dependencies with `strata`. Gave the classes of design 0102 to TC-48-04 (`MalformedFile` for a false size) and TC-48-06 (`EncryptedFile` for the encryption flag). Removed the question on the form of the L1 command, because `make l1` names its features (#48, [diff](https://github.com/sravioli/strata/pull/207/files#diff-4edae79daba337c611e81d89e8c6ad3a8a728f48e37fe027bf0a453035ad1db8)).
