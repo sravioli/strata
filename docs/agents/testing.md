@@ -35,7 +35,8 @@ The `Makefile` holds the commands of CI. Each CI job of `.github/workflows/ci.ym
 
 - **First run:** `make setup`. It installs the pinned tools into `.tools/` and checks for the toolchains. Run it again after a pin changes.
 - **Before each commit:** run `make`. It runs `lint`, `prose`, `test-cases` and `rust`.
-- **Other targets:** `deny`, `verify`, `sql`, `l1`, `commits` and `secrets`. Each has the name of its CI job.
+- **Other targets:** `deny`, `verify`, `sql`, `l1`, `corpus`, `commits` and `secrets`. Each has the name of its CI job.
+- **The hostile-input corpus:** `make corpus` (tech design 0048). `scripts/hostile-corpus.py` builds the hostile files from `crates/strata-tests/corpus/manifest.json` into `target/hostile-corpus/`. Then the L1 test target `corpus` of `strata-tests` (feature `corpus`) runs each file in the sandbox, in a delegated cgroup. It needs nsjail and the parsers, and no service. `make l1` does not run it. CI runs the job `corpus` on each pull request and each push to `main` that changes extraction, its sandbox, its parsers or the corpus. `ci-ok` needs the job.
 - **Pinned tools.** Each target installs the pinned tools that it needs into `.tools/`, so CI and a local run use the same versions. A download whose SHA-256 is not the pin stops the run.
   - Lint and SQL tools: `.github/requirements/tools.txt` (uv) and `package-lock.json` (npm). `make tools` installs them.
   - `cargo-llvm-cov`, `cargo-deny`, `cog` and `betterleaks`: `.github/requirements/tools.env` (URL and SHA-256), with `scripts/install-tool.sh`.
@@ -48,7 +49,7 @@ The `Makefile` holds the commands of CI. Each CI job of `.github/workflows/ci.ym
 
 - **All:** `make test` runs the test case check with the tests of `scripts/tests/`, then `make l1` (L0 and L1 under coverage), then `make l2`. It needs the services of `compose.yaml`, like `make l1`.
 - **L0:** `cargo test --workspace`. CI runs it on each push to `main` and on each pull request.
-- **L1:** `docker compose up --wait` (Podman works too: `make l1` uses `podman compose` when `docker` is not installed, and `COMPOSE` overrides the command), then `cargo test --workspace --all-features`. An L1 test target has `required-features = ["l1"]` in its `Cargo.toml`, so L0 does not run it. An L1 test fails when a service is not available. It does not skip. `scripts/dev-services-smoke.sh` tests the services themselves. CI runs L1 on each pull request, with the L0 tests, under `cargo llvm-cov` with the coverage floor of `CONSTRAINTS.md`.
+- **L1:** `docker compose up --wait` (Podman works too: `make l1` uses `podman compose` when `docker` is not installed, and `COMPOSE` overrides the command), then `cargo llvm-cov --workspace --locked --features strata/testing,strata-tests/l1` in a delegated cgroup (`scripts/in-cgroup.sh`). An L1 test target has `required-features = ["l1"]` in its `Cargo.toml`, so L0 does not run it. An L1 test fails when a service is not available. It does not skip. `scripts/dev-services-smoke.sh` tests the services themselves. CI runs L1 on each pull request, with the L0 tests, under `cargo llvm-cov` with the coverage floor of `CONSTRAINTS.md`.
 
 ## Repo tooling
 

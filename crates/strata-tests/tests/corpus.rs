@@ -106,10 +106,11 @@ fn check_manifest(entries: &[Value]) {
     }
 }
 
-/// TC-48-01 to TC-48-11: each entry, with each parser for a PDF, gives a result that its entry
-/// permits. A crash, or a class that the entry does not permit, fails the check with one line
-/// for each run: the entry, the parser and the class (TC-48-11). The scenarios TC-48-02 to
-/// TC-48-10 are the entries of `corpus/manifest.json` with their `tc`.
+/// Each entry, with each parser for a PDF, gives a result that its entry permits. A crash, or a
+/// class that the entry does not permit, fails the check with one line for each run: the entry,
+/// the parser and the class. The test cases are the entries of `corpus/manifest.json` with their
+/// `tc`: TC-48-01, TC-48-02, TC-48-03, TC-48-04, TC-48-05, TC-48-06, TC-48-07, TC-48-08,
+/// TC-48-09, TC-48-10 and TC-48-11.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_corpus_file_gives_a_result_that_its_entry_permits() {
     let entries = entries();
