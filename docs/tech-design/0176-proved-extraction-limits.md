@@ -51,7 +51,7 @@ The code today:
 | P5 | A failure of nsjail gives a failure of the job, and no class for the revision. Exit 255, a stop of nsjail on a signal and an error of the wait are failures of nsjail. |
 | P6 | A stop by the caller writes no result. |
 | P7 | The worker accepts text only from exit code 0 of `strata-extract`, with output that passed the check, and with no other stop. |
-| P8 | Each exit code of `strata-extract` gives its class of 0007. Each other code below 128 gives `ExtractionCrash`. A code of 128 or more is never an exit code of `strata-extract`. |
+| P8 | Each exit code of `strata-extract` gives its class of 0007 and 0161. Each other code below 128 gives `ExtractionCrash`. A code of 128 or more is never an exit code of `strata-extract`. |
 
 The functions run once for each read of a part, and once for each run. They add no measurable time.
 
@@ -115,7 +115,7 @@ A model `Strata/Model/Extraction.lean` defines each function on natural numbers 
 | `cancelled_writes_nothing` | P6 | The result is `Cancelled` exactly when the stop is `Cancelled`. | `run_result s v = ok .Cancelled ↔ s = .Cancelled` | `run_result` |
 | `text_only_from_clean_exit` | P7 | The result is text exactly when the exit code is 0 and the output passed the check. Also, there is no OOM kill, no output limit and no stop by the caller. | `run_stop m o s w = ok x → run_result x v = ok .Text ↔ (m = false ∧ o = false ∧ s = none ∧ w = .Code 0 ∧ v = true)` | `run_stop`, `run_result` |
 | `exit_codes` | P8 | Each `Exit` has a code below 128, and the code gives that `Exit` again. A code of 128 or more gives no `Exit`. | `exit_code e = ok c → c.val < 128 ∧ exit_from_code c = ok (some e)` and `c.val ≥ 128 → exit_from_code c = ok none` | `exit_code`, `exit_from_code` |
-| `exit_classes` | P8 | Exit codes 10 to 14 give `UnsupportedFormat`, `EncryptedFile`, `MalformedFile`, `ExtractionOutputTooLarge` and `ArchiveTooLarge`. Each other code below 128 except 0 gives `ExtractionCrash`. Exit code 0 with output that failed the check gives `InvalidOutput`. | `run_result (.Exit c) v = ok (.Failed (Model.exitClass c))` for each `c ≠ 0`, with `Model.exitClass` as the table of 0007, and `run_result (.Exit 0) false = ok (.Failed .InvalidOutput)` | `run_result` |
+| `exit_classes` | P8 | Exit codes 10 to 15 give `UnsupportedFormat`, `EncryptedFile`, `MalformedFile`, `ExtractionOutputTooLarge`, `ArchiveTooLarge` and `ExtractionMemory`. Each other code below 128 except 0 gives `ExtractionCrash`. Exit code 0 with output that failed the check gives `InvalidOutput`. | `run_result (.Exit c) v = ok (.Failed (Model.exitClass c))` for each `c ≠ 0`, with `Model.exitClass` as the table of 0007 and 0161, and `run_result (.Exit 0) false = ok (.Failed .InvalidOutput)` | `run_result` |
 | `signal_codes` | P5, P8 | With no other fact, exit code 137 gives `Timeout`, and each other code from 128 to 254 gives `Crash`. | `run_stop false false none (.Code 137) = ok .Timeout ∧ (128 ≤ c < 255 ∧ c ≠ 137 → run_stop false false none (.Code c) = ok .Crash)` | `run_stop` |
 | `extraction_total` | 0009 | The five functions give a result for each input and never stop with an error, and the result is the result of the model. | `∀ …, ∃ r, f … = ok r ∧ abs r = Model.f …` for each function | `count_read`, `declared_within`, `run_stop`, `exit_from_code`, `run_result` |
 
