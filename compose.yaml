@@ -90,7 +90,7 @@ services:
   # The profile frontend (tech design 0065): `make web` starts it. The default start, `make l1`
   # and `make dev` leave it out. No volume: a new container imports the realm file again.
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2-4@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    image: quay.io/keycloak/keycloak:26.8.3-0@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
     profiles: [frontend]
     command: ["start-dev", "--import-realm"]
     environment:
