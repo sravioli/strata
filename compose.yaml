@@ -23,7 +23,7 @@ services:
       retries: 30
 
   pgbouncer:
-    image: docker.io/edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+    image: docker.io/edoburu/pgbouncer:v1.26.2-p0@sha256:001ba8507c02529935f25116d7ca678b95a1112c7b1d8b682f6d986b8c76f28c
     # The runtime roles connect through PgBouncer (tech design 0049).
     ports: ["127.0.0.1:6432:6432"]
     volumes:
