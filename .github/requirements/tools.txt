@@ -448,9 +448,9 @@ shellcheck-py==0.11.0.1 \
     --hash=sha256:784156289ecb17e91c692cd783ab5152333309588cabb10032a047331c63e759 \
     --hash=sha256:b6a3fee28efda2e16e38d6e6d59faf7224300256456639727370d404730849e8
     # via -r tools.in
-sqlfluff==4.6.0 \
-    --hash=sha256:90bec487c9ec18f63e48d9a93e8b24cd05a745a53871f5b1d1a319f2f9155e1c \
-    --hash=sha256:a5531db24eed69908a1137e292bebad746c9cd63815c93ce7d90bfd293caa569
+sqlfluff==4.6.1 \
+    --hash=sha256:d2468aae545fcc34f4371aae54909effa138be2102d6252be6fe5887f9a28b96 \
+    --hash=sha256:ef6a3021487ccb0827278bc97fb32afe953a2e275e3ad23ff42cdd0648aa798e
     # via -r tools.in
 taplo==0.9.3 \
     --hash=sha256:1c3db689406d538420c64aa779ac8694cf44c13a46e158d6df406de65980b9c7 \
